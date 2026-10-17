@@ -14,18 +14,35 @@
 #include <string.h>
 
 typedef enum {
-  ST_START,                  // default state
-  ST_IDENT,                  // reading an identifier/kw
-  ST_IDENT_UNDERSCORE_START, // _ at the start
-  ST_AT_LABEL,               // @<label>
-  ST_EQUAL,                  // == or =
-  ST_LESS,                   // < or <=
-  ST_GREATER,                // > or >=
-  ST_NOT,                    // !
+  ST_START,           // default state
+  ST_IDENT,           // reading an identifier/kw
+  ST_IDENT_SEP_START, // _ at the start
+  ST_AT_LABEL,        // @<label>
+  ST_EQUAL,           // == or =
+  ST_LESS,            // < or <=
+  ST_GREATER,         // > or >=
+  ST_NOT,             // !
   ST_INT_LIT,
   ST_INT_LIT_ZERO, // leading zero, either ends up as double or errors
   ST_INT_LIT_SEP,
-  ST_DOUBLE_LIT,
+  ST_DOT,
+  ST_DEC_START,
+  ST_DEC,
+  ST_DEC_SEP,
+  ST_EXP,
+  ST_EXP_SIGN,
+  ST_DOUBLE_SUFFIX,
+  ST_EXP_SEP,
+  ST_EXP_VAL,
+  ST_AT_LABEL_START, // @<ident>
+  ST_SLASH,          // /
+  ST_LINE,           // single-line comment
+  ST_BLOCK,          // block comments
+  ST_BLOCK_STAR,
+  ST_BLOCK_SLASH,
+  ST_BLOCK_END,
+  ST_STRING,
+  ST_STRING_BACKSL,
 } ScannerState;
 
 void scanner_init(Scanner *scanner, FILE *input) {
@@ -99,10 +116,29 @@ static int64_t parse_int(const char *lexeme) {
   return strtoll(lexeme, NULL, 10);
 }
 
+static double parse_double(const char *lexeme) { return strtod(lexeme, NULL); }
+
+// Appends c to the lexeme buffer; on allocation failure frees it and aborts the
+// token. AI: Claude Opus: "Turn these two lines into a macro"
+#define APPEND(c)                                                              \
+  do {                                                                         \
+    if (!append_or_free(&dynstr, (c)))                                         \
+      return ERR_INTERNAL;                                                     \
+  } while (0)
+
 ErrorCode scanner_next(Scanner *scanner, Token *tok) {
   // only initialized when we need it
   DynStr dynstr;
   ScannerState state = ST_START;
+
+  /* These 2 variables are the only scanner memory outside the state variable:
+   * a *finite* automaton can't count nesting depth, and since the behavior of
+   * blocks differs based on whether they span across multiple lines, it'd
+   * double the block state count. Both are documented deviations from the pure
+   * FSM definition.
+   */
+  int commentDepth = 0;
+  bool sawNewLine = false;
 
   token_init(tok);
 
@@ -140,7 +176,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         if (!dynstr_init(&dynstr)) {
           return ERR_INTERNAL;
         }
-        state = ST_AT_LABEL;
+        state = ST_AT_LABEL_START;
         break;
       }
       case '=':
@@ -155,25 +191,47 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       case '!':
         state = ST_NOT;
         break;
+      case '0':
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        APPEND(c);
+        state = ST_INT_LIT_ZERO;
+        break;
+      case '.':
+        state = ST_DOT;
+        break;
+      case '_':
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        APPEND(c);
+        state = ST_IDENT_SEP_START;
+        break;
+      case '/':
+        state = ST_SLASH;
+        break;
+      case '"':
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        state = ST_STRING;
+        break;
       default: {
-        if (isalpha(c) || c == '_' || isdigit(c)) {
-          if (!dynstr_init(&dynstr)) {
-            return ERR_INTERNAL;
-          }
-          if (!append_or_free(&dynstr, c)) { // the first char goes in here
-            return ERR_INTERNAL;
-          }
-          if (c == '0') {
-            state = ST_INT_LIT_ZERO;
-          } else if (isdigit(c)) {
-            state = ST_INT_LIT;
-          } else if (c == '_') {
-            state = ST_IDENT_UNDERSCORE_START;
-          } else {
-            state = ST_IDENT;
-          }
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        APPEND(c);
+        if (isdigit(c)) {
+          // [1-9]
+          state = ST_INT_LIT;
           break;
         }
+        if (isalpha(c)) {
+          state = ST_IDENT;
+          break;
+        }
+        dynstr_free(&dynstr);
         return ERR_LEXICAL;
       }
       }
@@ -181,13 +239,23 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
     }
     case ST_AT_LABEL: {
       if (isalnum(c) || c == '_') {
-        if (!append_or_free(&dynstr, c))
-          return ERR_INTERNAL;
+        APPEND(c);
         break;
       } else {
         unget_char(scanner, c);
         tok->lexeme = dynstr.data;
         return emit(tok, TOK_AT_LABEL);
+      }
+      break;
+    }
+    case ST_AT_LABEL_START: {
+      if (isalpha(c) || c == '_') {
+        APPEND(c);
+        state = ST_AT_LABEL;
+        break;
+      } else {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
       }
       break;
     }
@@ -223,8 +291,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
     }
     case ST_IDENT: {
       if (isalnum(c) || c == '_') {
-        if (!append_or_free(&dynstr, c))
-          return ERR_INTERNAL;
+        APPEND(c);
         break;
       } else {
         unget_char(scanner, c);
@@ -238,42 +305,60 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       }
       break;
     }
-    case ST_IDENT_UNDERSCORE_START: {
+    case ST_IDENT_SEP_START: {
       if (isalnum(c) || c == '_') {
-        if (!append_or_free(&dynstr, c))
-          return ERR_INTERNAL;
+        APPEND(c);
         state = ST_IDENT;
         break;
-      } else {
-        unget_char(scanner, c);
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
       }
+      unget_char(scanner, c);
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
     }
     case ST_INT_LIT: {
       if (isdigit(c)) {
-        if (!append_or_free(&dynstr, c))
-          return ERR_INTERNAL;
-        break;
+        APPEND(c);
       } else if (c == '_') {
         state = ST_INT_LIT_SEP;
+      } else if (c == 'e' || c == 'E') {
+        APPEND(c);
+        state = ST_EXP;
+      } else if (c == 'd' || c == 'D') {
+        state = ST_DOUBLE_SUFFIX;
+      } else if (c == '.') {
+        APPEND(c);
+        state = ST_DEC_START;
+      } else if (isalpha(c)) {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
       } else {
         unget_char(scanner, c);
         tok->int_val = parse_int(dynstr.data);
         dynstr_free(&dynstr);
         return emit(tok, TOK_INT_LIT);
       }
-
       break;
     }
     case ST_INT_LIT_ZERO: {
-      if (c == '.' || c == 'e' || c == 'E') {
-        if (!append_or_free(&dynstr, c))
-          return ERR_INTERNAL;
-        state = ST_DOUBLE_LIT;
+      if (c == '.') {
+        APPEND(c);
+        state = ST_DEC_START;
+        break;
+      }
+      if (c == 'e' || c == 'E') {
+        APPEND(c);
+        state = ST_EXP;
         break;
       }
       if (isdigit(c) || c == '_') {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      if (c == 'D' || c == 'd') {
+        state = ST_DOUBLE_SUFFIX;
+        break;
+      }
+      if (isalpha(c)) { // invalid char
         dynstr_free(&dynstr);
         return ERR_LEXICAL;
       }
@@ -285,8 +370,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       if (c == '_')
         break;
       if (isdigit(c)) {
-        if (!append_or_free(&dynstr, c))
-          return ERR_INTERNAL;
+        APPEND(c);
         state = ST_INT_LIT;
         break;
       }
@@ -294,8 +378,308 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       dynstr_free(&dynstr);
       return ERR_LEXICAL;
     }
+    case ST_DOT: {
+      if (isdigit(c)) {
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        APPEND('.');
+        APPEND(c);
+        state = ST_DEC;
+        break;
+      }
+      unget_char(scanner, c);
+      return emit(tok, TOK_DOT);
+    }
+    case ST_DEC_START: {
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_DEC;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_DEC: {
+      if (isdigit(c)) {
+        APPEND(c);
+        break;
+      }
+      if (c == '_') {
+        state = ST_DEC_SEP;
+        break;
+      }
+      if (c == 'e' || c == 'E') {
+        APPEND(c);
+        state = ST_EXP;
+        break;
+      }
+      if (c == 'd' || c == 'D') {
+        state = ST_DOUBLE_SUFFIX;
+        break;
+      }
+      if (isalpha(c)) {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      unget_char(scanner, c);
+      tok->dbl_val = parse_double(dynstr.data);
+      dynstr_free(&dynstr);
+      return emit(tok, TOK_DOUBLE_LIT);
+    }
+    case ST_DEC_SEP: {
+      if (c == '_')
+        break;
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_DEC;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_EXP: {
+      if (c == '+' || c == '-') {
+        APPEND(c);
+        state = ST_EXP_SIGN;
+        break;
+      }
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_EXP_VAL;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_EXP_SIGN: {
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_EXP_VAL;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_EXP_VAL: {
+      if (isdigit(c)) {
+        APPEND(c);
+        break;
+      }
+      if (c == '_') {
+        state = ST_EXP_SEP;
+        break;
+      }
+      if (c == 'd' || c == 'D') {
+        state = ST_DOUBLE_SUFFIX;
+        break;
+      }
+      if (isalpha(c)) {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      unget_char(scanner, c);
+      tok->dbl_val = parse_double(dynstr.data);
+      dynstr_free(&dynstr);
+      return emit(tok, TOK_DOUBLE_LIT);
+    }
+    case ST_EXP_SEP: {
+      if (c == '_')
+        break;
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_EXP_VAL;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_DOUBLE_SUFFIX: {
+      if (isalnum(c) || c == '_') {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      unget_char(scanner, c);
+      tok->dbl_val = parse_double(dynstr.data);
+      dynstr_free(&dynstr);
+      return emit(tok, TOK_DOUBLE_LIT);
+    }
+    case ST_SLASH: {
+      switch (c) {
+      case '/': {
+        state = ST_LINE;
+        break;
+      }
+      case '*': {
+        commentDepth = 1;
+        sawNewLine = false; // reset vars
+        state = ST_BLOCK;
+        break;
+      }
+      default: {
+        unget_char(scanner, c);
+        return emit(tok, TOK_SLASH);
+      }
+      }
+      break;
+    }
+    case ST_LINE: {
+      if (c == '\n' || c == EOF) {
+        unget_char(scanner, c);
+        state = ST_START;
+        break;
+      }
+      // accepts anything else, stays in ST_LINE
+      break;
+    }
+    case ST_BLOCK: {
+      if (c == '*') {
+        state = ST_BLOCK_STAR;
+        break;
+      }
+      if (c == '/') {
+        state = ST_BLOCK_SLASH;
+        break;
+      }
+      if (c == '\n') {
+        sawNewLine = true;
+        break;
+      }
+      if (c == EOF) {
+        // unterminated comment
+        return ERR_LEXICAL;
+      }
+      break;
+    }
+    case ST_BLOCK_STAR: {
+      if (c == '/') {
+        commentDepth--;
+        if (commentDepth != 0) {
+          state = ST_BLOCK;
+          break;
+        }
+        if (sawNewLine) {
+          state = ST_BLOCK_END;
+        } else {
+          state = ST_START;
+        }
+        break;
+      }
+      if (c == '*') {
+        break;
+      }
+      if (c == '\n') {
+        sawNewLine = true;
+        state = ST_BLOCK;
+        break;
+      }
+      if (c == EOF) {
+        return ERR_LEXICAL; // unterminated block
+      }
+      state = ST_BLOCK;
+      break;
+    }
+    case ST_BLOCK_END: {
+      if (c == ' ')
+        break;
+      if (c == '\n') {
+        return emit(tok, TOK_EOL);
+      }
+      if (c == EOF) {
+        unget_char(scanner, c);
+        return emit(tok, TOK_EOL);
+      }
+      return ERR_LEXICAL;
+    }
+    case ST_BLOCK_SLASH: {
+      switch (c) {
+      case '*': {
+        commentDepth++;
+        state = ST_BLOCK;
+        break;
+      }
+      case '/': {
+        break; // accept
+      }
+      case '\n': {
+        sawNewLine = true;
+        state = ST_BLOCK;
+        break;
+      }
+      case EOF: {
+        return ERR_LEXICAL;
+      }
+      default: {
+        state = ST_BLOCK;
+        break;
+      }
+      }
+      break;
+    }
+    case ST_STRING: {
+      switch (c) {
+      case '"': {
+        tok->lexeme = dynstr.data;
+        return emit(tok, TOK_STRING_LIT);
+      }
+      case '\\': {
+        state = ST_STRING_BACKSL;
+        break;
+      }
+      case '\n': {
+        // a real newline, not allowed
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      case EOF: {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL; // unterminated
+      }
+      default: {
+        // stay
+        APPEND(c);
+        break;
+      }
+      }
+      break;
+    }
+    case ST_STRING_BACKSL: {
+      switch (c) {
+      case '\\': {
+        APPEND('\\');
+        state = ST_STRING;
+        break;
+      }
+      case '"': {
+        APPEND('"');
+        state = ST_STRING;
+        break;
+      }
+      case 'n': {
+        APPEND('\n');
+        state = ST_STRING;
+        break;
+      }
+      case 'r': {
+        APPEND('\r');
+        state = ST_STRING;
+        break;
+      }
+      case 't': {
+        APPEND('\t');
+        state = ST_STRING;
+        break;
+      }
+      default: {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL; // invalid escape
+      }
+      }
+      break;
+    }
     default:
       return ERR_INTERNAL;
     }
   }
 }
+#undef APPEND
