@@ -3,7 +3,7 @@
 
 CC = gcc
 CFLAGS = -std=c11 -Wall -Wextra -pedantic
-.PHONY: format clean
+.PHONY: format clean test
 
 ifj26: $(wildcard src/*.c src/*.h)
 	$(CC) $(CFLAGS) src/*.c -o ifj26 -g
