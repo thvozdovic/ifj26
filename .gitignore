@@ -3,3 +3,10 @@
 ifj26
 # ignores mac-generated ds_stores globally
 **/.DS_Store
+test_runner
+
+# ignores workspace configs
+.vscode
+.zed
+compile_commands.json
+.clangd
