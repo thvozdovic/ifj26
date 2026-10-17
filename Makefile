@@ -12,4 +12,11 @@ format:
 	clang-format -i $(wildcard src/*.c src/*.h)
 
 clean:
-	rm -f ifj26
+	rm -f ifj26 test_runner
+
+
+# unit tests: every .c file except main.c (criterion inserts its own)
+TEST_SRCS = $(filter-out src/main.c, $(wildcard src/*.c)) $(wildcard tests/*.c)
+test:
+	$(CC) $(CFLAGS) -g -Isrc $(TEST_SRCS) -o test_runner -lcriterion
+	./test_runner
