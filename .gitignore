@@ -10,3 +10,4 @@ test_runner
 .zed
 compile_commands.json
 .clangd
+.idea
