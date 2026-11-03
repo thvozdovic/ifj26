@@ -1,0 +1,280 @@
+/*
+ * Project: IFJ26 to IFJcode26 Compiler
+ * File: ast.c
+ * Author: Tomáš Balog (xbalogt00)
+ * Description: AST (Abstract syntax tree)
+ */
+
+#include "ast.h"
+#include "token.h"
+#include <stdlib.h>
+#include <string.h>
+
+char *str_copy(const char *src) {
+  size_t len = strlen(src) + 1;
+  char *dst = malloc(len);
+  if (dst == NULL)
+    return NULL;
+  memcpy(dst, src, len);
+  return dst;
+}
+
+Node *node_new(NodeKind kind) {
+  Node *node = calloc(1, sizeof(Node));
+  if (node == NULL)
+    return NULL;
+  node->kind = kind;
+  return node;
+}
+
+void node_free(Node *node) {
+  if (node == NULL)
+    return;
+  switch (node->kind) {
+  case NODE_DECL:
+    node_free(node->as.decl.id);
+    node_free(node->as.decl.init);
+    break;
+  case NODE_FUNCDECL:
+    node_free(node->as.funcDecl.id);
+    node_free(node->as.funcDecl.params);
+    node_free(node->as.funcDecl.body);
+    break;
+  case NODE_IDENT:
+    if (node->as.ident.name != NULL)
+      free(node->as.ident.name);
+    break;
+  case NODE_PARAM:
+    node_free(node->as.param.id);
+    break;
+  case NODE_LITERAL:
+    if (node->as.literal.tType == TOK_STRING_LIT &&
+        node->as.literal.value.s != NULL)
+      free(node->as.literal.value.s);
+    break;
+  case NODE_WHILE:
+    node_free(node->as.whileStatement.cond);
+    node_free(node->as.whileStatement.body);
+    break;
+  case NODE_IF:
+    node_free(node->as.ifStatement.cond);
+    node_free(node->as.ifStatement.thenBranch);
+    node_free(node->as.ifStatement.elseBranch);
+    break;
+  case NODE_ASSIGN:
+    node_free(node->as.assign.id);
+    node_free(node->as.assign.value);
+    break;
+  case NODE_BINARY:
+    node_free(node->as.binary.left);
+    node_free(node->as.binary.right);
+    break;
+  case NODE_BLOCK:
+    node_free(node->as.blockStatement.first);
+    break;
+  case NODE_CALL:
+    node_free(node->as.funcCall.id);
+    node_free(node->as.funcCall.args);
+    break;
+  default:
+    break;
+  }
+  if (node->next != NULL)
+    node_free(node->next);
+  free(node);
+}
+
+void node_add_name_token(Node *node, Token *token) {
+  if (node == NULL || token->lexeme == NULL)
+    return;
+  switch (node->kind) {
+  case NODE_IDENT:
+    node->as.ident.name = str_copy(token->lexeme);
+    break;
+  default:
+    break;
+  }
+}
+
+void node_add_value_token(Node *node, Token *token) {
+  if (node == NULL || token == NULL || node->kind != NODE_LITERAL)
+    return;
+
+  node->as.literal.tType = token->type;
+
+  switch (token->type) {
+  case TOK_INT_LIT:
+    node->as.literal.value.i = token->int_val;
+    break;
+  case TOK_DOUBLE_LIT:
+    node->as.literal.value.d = token->dbl_val;
+    break;
+  case TOK_STRING_LIT:
+    node->as.literal.value.s = str_copy(token->lexeme);
+    break;
+  default:
+    break;
+  }
+}
+
+void node_add_to_block(Node *block, Node *node) {
+  if (block == NULL || block->kind != NODE_BLOCK || node == NULL)
+    return;
+  if (block->as.blockStatement.first == NULL) {
+    block->as.blockStatement.first = node;
+    block->as.blockStatement.last = node;
+  } else {
+    block->as.blockStatement.last->next = node;
+    block->as.blockStatement.last = node;
+  }
+}
+
+Node *node_decl(TokenType declTypeToken, Token *idToken, TokenType varTypeToken,
+                Node *init) {
+  Node *declNode = node_new(NODE_DECL);
+  if (declNode == NULL)
+    return NULL;
+
+  Node *identNode = node_new(NODE_IDENT);
+  if (identNode == NULL) {
+    free(declNode);
+    return NULL;
+  }
+
+  node_add_name_token(identNode, idToken);
+
+  declNode->as.decl.declType = declTypeToken;
+  declNode->as.decl.id = identNode;
+  declNode->as.decl.varType = varTypeToken;
+  declNode->as.decl.init = init;
+  return declNode;
+}
+
+Node *node_funcdecl(Token *funcId, Node *paramNode, Node *bodyNode,
+                    TokenType retType) {
+  Node *funcDeclNode = node_new(NODE_FUNCDECL);
+  if (funcDeclNode == NULL)
+    return NULL;
+
+  Node *idNode = node_new(NODE_IDENT);
+  if (idNode == NULL) {
+    free(funcDeclNode);
+    return NULL;
+  }
+
+  node_add_name_token(idNode, funcId);
+
+  funcDeclNode->as.funcDecl.returnType = retType;
+
+  funcDeclNode->as.funcDecl.id = idNode;
+  funcDeclNode->as.funcDecl.params = paramNode;
+  funcDeclNode->as.funcDecl.body = bodyNode;
+  return funcDeclNode;
+}
+
+Node *node_ident(Token *id) {
+  Node *identNode = node_new(NODE_IDENT);
+  if (identNode == NULL)
+    return NULL;
+
+  node_add_name_token(identNode, id);
+  return identNode;
+}
+
+Node *node_param(Token *paramId, TokenType paramType) {
+  Node *paramNode = node_new(NODE_PARAM);
+  if (paramNode == NULL)
+    return NULL;
+
+  Node *idNode = node_ident(paramId);
+  if (idNode == NULL) {
+    free(paramNode);
+    return NULL;
+  }
+
+  paramNode->as.param.id = idNode;
+  paramNode->as.param.tType = paramType;
+  return paramNode;
+}
+
+Node *node_list_append(Node *head, Node *node) {
+  if (node == NULL)
+    return head;
+  if (head == NULL)
+    return node;
+
+  Node *cur = head;
+  while (cur->next != NULL)
+    cur = cur->next;
+  cur->next = node;
+  return head;
+}
+
+Node *node_literal(Token *value) {
+  if (value == NULL)
+    return NULL;
+  Node *literalNode = node_new(NODE_LITERAL);
+  if (literalNode == NULL)
+    return NULL;
+
+  node_add_value_token(literalNode, value);
+  return literalNode;
+}
+
+Node *node_if(Node *condNode, Node *ifBlock, Node *elseBlock) {
+  Node *ifNode = node_new(NODE_IF);
+  if (ifNode == NULL)
+    return NULL;
+
+  ifNode->as.ifStatement.cond = condNode;
+  ifNode->as.ifStatement.thenBranch = ifBlock;
+  ifNode->as.ifStatement.elseBranch = elseBlock;
+  return ifNode;
+}
+
+Node *node_while(Node *condNode, Node *whileBlock) {
+  Node *whileNode = node_new(NODE_WHILE);
+  if (whileNode == NULL)
+    return NULL;
+
+  whileNode->as.whileStatement.cond = condNode;
+  whileNode->as.whileStatement.body = whileBlock;
+  return whileNode;
+}
+
+Node *node_assign(Node *idNode, Node *valueNode) {
+  Node *assignNode = node_new(NODE_ASSIGN);
+  if (assignNode == NULL)
+    return NULL;
+
+  assignNode->as.assign.id = idNode;
+  assignNode->as.assign.value = valueNode;
+  return assignNode;
+}
+
+Node *node_binary(TokenType op, Node *leftNode, Node *rightNode) {
+  Node *binaryNode = node_new(NODE_BINARY);
+  if (binaryNode == NULL)
+    return NULL;
+
+  binaryNode->as.binary.op = op;
+  binaryNode->as.binary.left = leftNode;
+  binaryNode->as.binary.right = rightNode;
+  return binaryNode;
+}
+
+Node *node_block() { return node_new(NODE_BLOCK); }
+
+Node *node_funccall(Token *funcId, Node *args) {
+  Node *funcCallNode = node_new(NODE_CALL);
+  if (funcCallNode == NULL)
+    return NULL;
+  Node *idNode = node_ident(funcId);
+  if (idNode == NULL) {
+    free(funcCallNode);
+    return NULL;
+  }
+  funcCallNode->as.funcCall.id = idNode;
+  funcCallNode->as.funcCall.args = args;
+  return funcCallNode;
+}
