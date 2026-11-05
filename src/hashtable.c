@@ -8,6 +8,7 @@
 #include "hashtable.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define BASE_HASH_VALUE 5381 // djb2
@@ -19,7 +20,7 @@
  * Source: http://www.cse.yorku.ca/~oz/hash.html
  * Chosen for its simplicity, speed and good distribution.
  */
-static size_t hash(char *key) {
+static size_t hash(const char *key) {
   size_t length = strlen(key);
   size_t hashValue = BASE_HASH_VALUE;
   for (size_t i = 0; i < length; i++) {
@@ -101,7 +102,8 @@ static HashTableReturn hash_table_resize(HashTable *table, int newCapacity) {
   return HT_OK;
 }
 
-HashTableReturn hash_table_insert(HashTable *table, char *key, void *data) {
+HashTableReturn hash_table_insert(HashTable *table, const char *key,
+                                  void *data) {
   if ((table == NULL) || (key == NULL) || (data == NULL)) {
     return HT_INVALID_ARGUMENT;
   }
@@ -133,7 +135,7 @@ HashTableReturn hash_table_insert(HashTable *table, char *key, void *data) {
   return HT_OK;
 }
 
-void *hash_table_find(HashTable *table, char *key) {
+void *hash_table_find(HashTable *table, const char *key) {
   if ((table == NULL) || (key == NULL) || (table->capacity == 0)) {
     return NULL;
   }
@@ -154,7 +156,7 @@ void hash_table_print(HashTable *table) {
   }
   printf("Start\n");
   for (int i = 0; i < table->capacity; i++) {
-    char *key = table->elementArray[i].key;
+    const char *key = table->elementArray[i].key;
     if (key == NULL) {
       key = "(empty)";
     }

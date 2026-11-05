@@ -9,7 +9,6 @@
 #define HASHTABLE_H
 
 #include <stdbool.h>
-#include <stdlib.h>
 
 typedef enum {
   HT_OK,
@@ -31,8 +30,9 @@ typedef struct {
 typedef void (*FreeFunc)(void *);
 
 HashTableReturn hash_table_init(HashTable *table, int capacity);
-HashTableReturn hash_table_insert(HashTable *table, char *key, void *data);
-void *hash_table_find(HashTable *table, char *key);
+HashTableReturn hash_table_insert(HashTable *table, const char *key,
+                                  void *data);
+void *hash_table_find(HashTable *table, const char *key);
 void hash_table_destroy(HashTable *table, FreeFunc freeValue);
 void hash_table_print(HashTable *table);
 
