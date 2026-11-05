@@ -69,13 +69,6 @@ static ErrorCode emit(Token *tok, TokenType type) {
   return ERR_OK;
 }
 
-static bool append_or_free(DynStr *str, int c) {
-  if (dynstr_append_char(str, (char)c))
-    return true;
-  dynstr_free(str);
-  return false;
-}
-
 // AI: keyword table generated with Claude, prompt: "can you help me with the
 // table of keywords"
 static const Keyword KEYWORDS[] = {
@@ -119,16 +112,22 @@ static int64_t parse_int(const char *lexeme) {
 static double parse_double(const char *lexeme) { return strtod(lexeme, NULL); }
 
 // Appends c to the lexeme buffer; on allocation failure frees it and aborts the
-// token. AI: Claude Opus: "Turn these two lines into a macro"
+// token. AI: "Turn these two lines into a macro"
 #define APPEND(c)                                                              \
   do {                                                                         \
-    if (!append_or_free(&dynstr, (c)))                                         \
-      return ERR_INTERNAL;                                                     \
+    if (!dynstr_append_char(&dynstr, (char)(c)))                               \
+      FAIL(ERR_INTERNAL);                                                      \
+  } while (0)
+
+// Frees dynstr and returns the code
+#define FAIL(code)                                                             \
+  do {                                                                         \
+    dynstr_free(&dynstr);                                                      \
+    return (code);                                                             \
   } while (0)
 
 ErrorCode scanner_next(Scanner *scanner, Token *tok) {
-  // only initialized when we need it
-  DynStr dynstr;
+  DynStr dynstr = {0};
   ScannerState state = ST_START;
 
   /* These 2 variables are the only scanner memory outside the state variable:
@@ -146,7 +145,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
     int c = get_char(scanner);
     switch (state) {
     case ST_START: {
-      if (c == ' ')
+      if (c == ' ' || c == '\t')
         break;
       tok->line = scanner->line;
       switch (c) {
@@ -231,8 +230,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
           state = ST_IDENT;
           break;
         }
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       }
       break;
@@ -254,8 +252,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         state = ST_AT_LABEL;
         break;
       } else {
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       break;
     }
@@ -287,7 +284,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         return emit(tok, TOK_NE);
       }
       unget_char(scanner, c);
-      return ERR_LEXICAL;
+      FAIL(ERR_LEXICAL);
     }
     case ST_IDENT: {
       if (isalnum(c) || c == '_') {
@@ -312,8 +309,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         break;
       }
       unget_char(scanner, c);
-      dynstr_free(&dynstr);
-      return ERR_LEXICAL;
+      FAIL(ERR_LEXICAL);
     }
     case ST_INT_LIT: {
       if (isdigit(c)) {
@@ -329,8 +325,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         APPEND(c);
         state = ST_DEC_START;
       } else if (isalpha(c)) {
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       } else {
         unget_char(scanner, c);
         tok->int_val = parse_int(dynstr.data);
@@ -351,16 +346,14 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         break;
       }
       if (isdigit(c) || c == '_') {
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       if (c == 'D' || c == 'd') {
         state = ST_DOUBLE_SUFFIX;
         break;
       }
       if (isalpha(c)) { // invalid char
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       dynstr_free(&dynstr);
       unget_char(scanner, c);
@@ -375,8 +368,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         break;
       }
       // something else follows the underscore/s
-      dynstr_free(&dynstr);
-      return ERR_LEXICAL;
+      FAIL(ERR_LEXICAL);
     }
     case ST_DOT: {
       if (isdigit(c)) {
@@ -397,8 +389,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         state = ST_DEC;
         break;
       }
-      dynstr_free(&dynstr);
-      return ERR_LEXICAL;
+      FAIL(ERR_LEXICAL);
     }
     case ST_DEC: {
       if (isdigit(c)) {
@@ -419,8 +410,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         break;
       }
       if (isalpha(c)) {
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       unget_char(scanner, c);
       tok->dbl_val = parse_double(dynstr.data);
@@ -435,8 +425,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         state = ST_DEC;
         break;
       }
-      dynstr_free(&dynstr);
-      return ERR_LEXICAL;
+      FAIL(ERR_LEXICAL);
     }
     case ST_EXP: {
       if (c == '+' || c == '-') {
@@ -449,8 +438,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         state = ST_EXP_VAL;
         break;
       }
-      dynstr_free(&dynstr);
-      return ERR_LEXICAL;
+      FAIL(ERR_LEXICAL);
     }
     case ST_EXP_SIGN: {
       if (isdigit(c)) {
@@ -458,8 +446,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         state = ST_EXP_VAL;
         break;
       }
-      dynstr_free(&dynstr);
-      return ERR_LEXICAL;
+      FAIL(ERR_LEXICAL);
     }
     case ST_EXP_VAL: {
       if (isdigit(c)) {
@@ -475,8 +462,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         break;
       }
       if (isalpha(c)) {
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       unget_char(scanner, c);
       tok->dbl_val = parse_double(dynstr.data);
@@ -491,13 +477,11 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         state = ST_EXP_VAL;
         break;
       }
-      dynstr_free(&dynstr);
-      return ERR_LEXICAL;
+      FAIL(ERR_LEXICAL);
     }
     case ST_DOUBLE_SUFFIX: {
       if (isalnum(c) || c == '_') {
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       unget_char(scanner, c);
       tok->dbl_val = parse_double(dynstr.data);
@@ -547,7 +531,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       }
       if (c == EOF) {
         // unterminated comment
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       break;
     }
@@ -574,7 +558,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         break;
       }
       if (c == EOF) {
-        return ERR_LEXICAL; // unterminated block
+        FAIL(ERR_LEXICAL); // unterminated block
       }
       state = ST_BLOCK;
       break;
@@ -589,7 +573,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         unget_char(scanner, c);
         return emit(tok, TOK_EOL);
       }
-      return ERR_LEXICAL;
+      FAIL(ERR_LEXICAL);
     }
     case ST_BLOCK_SLASH: {
       switch (c) {
@@ -607,7 +591,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         break;
       }
       case EOF: {
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       default: {
         state = ST_BLOCK;
@@ -628,12 +612,10 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       }
       case '\n': {
         // a real newline, not allowed
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL;
+        FAIL(ERR_LEXICAL);
       }
       case EOF: {
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL; // unterminated
+        FAIL(ERR_LEXICAL); // unterminated
       }
       default: {
         // stay
@@ -671,14 +653,13 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         break;
       }
       default: {
-        dynstr_free(&dynstr);
-        return ERR_LEXICAL; // invalid escape
+        FAIL(ERR_LEXICAL); // invalid escape
       }
       }
       break;
     }
     default:
-      return ERR_INTERNAL;
+      FAIL(ERR_INTERNAL);
     }
   }
 }

@@ -448,3 +448,5 @@ Test(strings, real_newline) { expect_error("\"ab\ncd\"", ERR_LEXICAL); }
 Test(strings, invalid_escape) { expect_error("\"\\x\"", ERR_LEXICAL); }
 Test(strings, invalid_escape_letter) { expect_error("\"\\a\"", ERR_LEXICAL); }
 Test(strings, backslash_at_eof) { expect_error("\"\\", ERR_LEXICAL); }
+
+Test(tabs, tab_midline) { EXPECT_TOKENS("a\tb", ID("a"), ID("b"), T(TOK_EOF)); }
