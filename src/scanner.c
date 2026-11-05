@@ -1,0 +1,685 @@
+/*
+ * Project: IFJ26 to IFJcode26 Compiler
+ * File: scanner.c
+ * Author: Tomáš Hvozdovič (xhvozdt00)
+ * Description: Scanner
+ */
+
+#include "scanner.h"
+#include "dynstr.h"
+#include "error.h"
+#include "token.h"
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef enum {
+  ST_START,           // default state
+  ST_IDENT,           // reading an identifier/kw
+  ST_IDENT_SEP_START, // _ at the start
+  ST_AT_LABEL,        // @<label>
+  ST_EQUAL,           // == or =
+  ST_LESS,            // < or <=
+  ST_GREATER,         // > or >=
+  ST_NOT,             // !
+  ST_INT_LIT,
+  ST_INT_LIT_ZERO, // leading zero, either ends up as double or errors
+  ST_INT_LIT_SEP,
+  ST_DOT,
+  ST_DEC_START,
+  ST_DEC,
+  ST_DEC_SEP,
+  ST_EXP,
+  ST_EXP_SIGN,
+  ST_DOUBLE_SUFFIX,
+  ST_EXP_SEP,
+  ST_EXP_VAL,
+  ST_AT_LABEL_START, // @<ident>
+  ST_SLASH,          // /
+  ST_LINE,           // single-line comment
+  ST_BLOCK,          // block comments
+  ST_BLOCK_STAR,
+  ST_BLOCK_SLASH,
+  ST_BLOCK_END,
+  ST_STRING,
+  ST_STRING_BACKSL,
+} ScannerState;
+
+void scanner_init(Scanner *scanner, FILE *input) {
+  scanner->input = input;
+  scanner->line = 1;
+}
+
+// returns -1 if EOF
+static int get_char(Scanner *scanner) {
+  int next = getc(scanner->input);
+  if (next == '\n')
+    scanner->line++;
+  return next;
+}
+
+static void unget_char(Scanner *scanner, int c) {
+  if (c == '\n')
+    scanner->line--;
+  ungetc(c, scanner->input);
+}
+
+static ErrorCode emit(Token *tok, TokenType type) {
+  tok->type = type;
+  return ERR_OK;
+}
+
+static bool append_or_free(DynStr *str, int c) {
+  if (dynstr_append_char(str, (char)c))
+    return true;
+  dynstr_free(str);
+  return false;
+}
+
+// AI: keyword table generated with Claude, prompt: "can you help me with the
+// table of keywords"
+static const Keyword KEYWORDS[] = {
+    {"def", TOK_KW_DEF},
+    {"do", TOK_KW_DO},
+    {"Double", TOK_KW_DOUBLE},
+    {"else", TOK_KW_ELSE},
+    {"if", TOK_KW_IF},
+    {"import", TOK_KW_IMPORT},
+    {"Int", TOK_KW_INT},
+    {"return", TOK_KW_RETURN},
+    {"String", TOK_KW_STRING},
+    {"then", TOK_KW_THEN},
+    {"Unit", TOK_KW_UNIT},
+    {"val", TOK_KW_VAL},
+    {"var", TOK_KW_VAR},
+    {"while", TOK_KW_WHILE},
+    // extensions
+    {"Boolean", TOK_KW_RESERVED},
+    {"case", TOK_KW_RESERVED},
+    {"class", TOK_KW_RESERVED},
+    {"extension", TOK_KW_RESERVED},
+    {"for", TOK_KW_RESERVED},
+    {"List", TOK_KW_RESERVED},
+    {"match", TOK_KW_RESERVED},
+    {"type", TOK_KW_RESERVED},
+};
+
+static TokenType keyword_or_ident(const char *word) {
+  for (size_t i = 0; i < sizeof KEYWORDS / sizeof KEYWORDS[0]; i++) {
+    if (strcmp(word, KEYWORDS[i].word) == 0)
+      return KEYWORDS[i].type;
+  }
+  return TOK_ID;
+}
+
+static int64_t parse_int(const char *lexeme) {
+  return strtoll(lexeme, NULL, 10);
+}
+
+static double parse_double(const char *lexeme) { return strtod(lexeme, NULL); }
+
+// Appends c to the lexeme buffer; on allocation failure frees it and aborts the
+// token. AI: Claude Opus: "Turn these two lines into a macro"
+#define APPEND(c)                                                              \
+  do {                                                                         \
+    if (!append_or_free(&dynstr, (c)))                                         \
+      return ERR_INTERNAL;                                                     \
+  } while (0)
+
+ErrorCode scanner_next(Scanner *scanner, Token *tok) {
+  // only initialized when we need it
+  DynStr dynstr;
+  ScannerState state = ST_START;
+
+  /* These 2 variables are the only scanner memory outside the state variable:
+   * a *finite* automaton can't count nesting depth, and since the behavior of
+   * blocks differs based on whether they span across multiple lines, it'd
+   * double the block state count. Both are documented deviations from the pure
+   * FSM definition.
+   */
+  int commentDepth = 0;
+  bool sawNewLine = false;
+
+  token_init(tok);
+
+  while (true) {
+    int c = get_char(scanner);
+    switch (state) {
+    case ST_START: {
+      if (c == ' ')
+        break;
+      tok->line = scanner->line;
+      switch (c) {
+      case EOF:
+        return emit(tok, TOK_EOF);
+      case '\n':
+        tok->line -= 1;
+        return emit(tok, TOK_EOL);
+      case '(':
+        return emit(tok, TOK_LPAREN);
+      case ')':
+        return emit(tok, TOK_RPAREN);
+      case ':':
+        return emit(tok, TOK_COLON);
+      case ',':
+        return emit(tok, TOK_COMMA);
+      case ';':
+        return emit(tok, TOK_SEMI);
+      case '+':
+        return emit(tok, TOK_PLUS);
+      case '-':
+        return emit(tok, TOK_MINUS);
+      case '*':
+        return emit(tok, TOK_STAR);
+      case '@': {
+        // so that it's ready to use once we hop into ST_AT_LABEL
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        state = ST_AT_LABEL_START;
+        break;
+      }
+      case '=':
+        state = ST_EQUAL;
+        break;
+      case '<':
+        state = ST_LESS;
+        break;
+      case '>':
+        state = ST_GREATER;
+        break;
+      case '!':
+        state = ST_NOT;
+        break;
+      case '0':
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        APPEND(c);
+        state = ST_INT_LIT_ZERO;
+        break;
+      case '.':
+        state = ST_DOT;
+        break;
+      case '_':
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        APPEND(c);
+        state = ST_IDENT_SEP_START;
+        break;
+      case '/':
+        state = ST_SLASH;
+        break;
+      case '"':
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        state = ST_STRING;
+        break;
+      default: {
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        APPEND(c);
+        if (isdigit(c)) {
+          // [1-9]
+          state = ST_INT_LIT;
+          break;
+        }
+        if (isalpha(c)) {
+          state = ST_IDENT;
+          break;
+        }
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      }
+      break;
+    }
+    case ST_AT_LABEL: {
+      if (isalnum(c) || c == '_') {
+        APPEND(c);
+        break;
+      } else {
+        unget_char(scanner, c);
+        tok->lexeme = dynstr.data;
+        return emit(tok, TOK_AT_LABEL);
+      }
+      break;
+    }
+    case ST_AT_LABEL_START: {
+      if (isalpha(c) || c == '_') {
+        APPEND(c);
+        state = ST_AT_LABEL;
+        break;
+      } else {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      break;
+    }
+    case ST_EQUAL: {
+      if (c == '=')
+        return emit(tok, TOK_EQ);
+      // is just an assignment
+      unget_char(scanner, c);
+      return emit(tok, TOK_ASSIGN);
+    }
+    case ST_LESS: {
+      if (c == '=')
+        // <=
+        return emit(tok, TOK_LE);
+      unget_char(scanner, c);
+      return emit(tok, TOK_LT);
+    }
+    case ST_GREATER: {
+      if (c == '=') {
+        // >=
+        return emit(tok, TOK_GE);
+      }
+      unget_char(scanner, c);
+      return emit(tok, TOK_GT);
+    }
+    case ST_NOT: {
+      if (c == '=') {
+        // !=
+        return emit(tok, TOK_NE);
+      }
+      unget_char(scanner, c);
+      return ERR_LEXICAL;
+    }
+    case ST_IDENT: {
+      if (isalnum(c) || c == '_') {
+        APPEND(c);
+        break;
+      } else {
+        unget_char(scanner, c);
+        TokenType type = keyword_or_ident(dynstr.data);
+        if (type == TOK_ID) {
+          tok->lexeme = dynstr.data;
+        } else {
+          dynstr_free(&dynstr);
+        }
+        return emit(tok, type);
+      }
+      break;
+    }
+    case ST_IDENT_SEP_START: {
+      if (isalnum(c) || c == '_') {
+        APPEND(c);
+        state = ST_IDENT;
+        break;
+      }
+      unget_char(scanner, c);
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_INT_LIT: {
+      if (isdigit(c)) {
+        APPEND(c);
+      } else if (c == '_') {
+        state = ST_INT_LIT_SEP;
+      } else if (c == 'e' || c == 'E') {
+        APPEND(c);
+        state = ST_EXP;
+      } else if (c == 'd' || c == 'D') {
+        state = ST_DOUBLE_SUFFIX;
+      } else if (c == '.') {
+        APPEND(c);
+        state = ST_DEC_START;
+      } else if (isalpha(c)) {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      } else {
+        unget_char(scanner, c);
+        tok->int_val = parse_int(dynstr.data);
+        dynstr_free(&dynstr);
+        return emit(tok, TOK_INT_LIT);
+      }
+      break;
+    }
+    case ST_INT_LIT_ZERO: {
+      if (c == '.') {
+        APPEND(c);
+        state = ST_DEC_START;
+        break;
+      }
+      if (c == 'e' || c == 'E') {
+        APPEND(c);
+        state = ST_EXP;
+        break;
+      }
+      if (isdigit(c) || c == '_') {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      if (c == 'D' || c == 'd') {
+        state = ST_DOUBLE_SUFFIX;
+        break;
+      }
+      if (isalpha(c)) { // invalid char
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      dynstr_free(&dynstr);
+      unget_char(scanner, c);
+      return emit(tok, TOK_INT_LIT);
+    }
+    case ST_INT_LIT_SEP: {
+      if (c == '_')
+        break;
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_INT_LIT;
+        break;
+      }
+      // something else follows the underscore/s
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_DOT: {
+      if (isdigit(c)) {
+        if (!dynstr_init(&dynstr)) {
+          return ERR_INTERNAL;
+        }
+        APPEND('.');
+        APPEND(c);
+        state = ST_DEC;
+        break;
+      }
+      unget_char(scanner, c);
+      return emit(tok, TOK_DOT);
+    }
+    case ST_DEC_START: {
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_DEC;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_DEC: {
+      if (isdigit(c)) {
+        APPEND(c);
+        break;
+      }
+      if (c == '_') {
+        state = ST_DEC_SEP;
+        break;
+      }
+      if (c == 'e' || c == 'E') {
+        APPEND(c);
+        state = ST_EXP;
+        break;
+      }
+      if (c == 'd' || c == 'D') {
+        state = ST_DOUBLE_SUFFIX;
+        break;
+      }
+      if (isalpha(c)) {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      unget_char(scanner, c);
+      tok->dbl_val = parse_double(dynstr.data);
+      dynstr_free(&dynstr);
+      return emit(tok, TOK_DOUBLE_LIT);
+    }
+    case ST_DEC_SEP: {
+      if (c == '_')
+        break;
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_DEC;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_EXP: {
+      if (c == '+' || c == '-') {
+        APPEND(c);
+        state = ST_EXP_SIGN;
+        break;
+      }
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_EXP_VAL;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_EXP_SIGN: {
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_EXP_VAL;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_EXP_VAL: {
+      if (isdigit(c)) {
+        APPEND(c);
+        break;
+      }
+      if (c == '_') {
+        state = ST_EXP_SEP;
+        break;
+      }
+      if (c == 'd' || c == 'D') {
+        state = ST_DOUBLE_SUFFIX;
+        break;
+      }
+      if (isalpha(c)) {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      unget_char(scanner, c);
+      tok->dbl_val = parse_double(dynstr.data);
+      dynstr_free(&dynstr);
+      return emit(tok, TOK_DOUBLE_LIT);
+    }
+    case ST_EXP_SEP: {
+      if (c == '_')
+        break;
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_EXP_VAL;
+        break;
+      }
+      dynstr_free(&dynstr);
+      return ERR_LEXICAL;
+    }
+    case ST_DOUBLE_SUFFIX: {
+      if (isalnum(c) || c == '_') {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      unget_char(scanner, c);
+      tok->dbl_val = parse_double(dynstr.data);
+      dynstr_free(&dynstr);
+      return emit(tok, TOK_DOUBLE_LIT);
+    }
+    case ST_SLASH: {
+      switch (c) {
+      case '/': {
+        state = ST_LINE;
+        break;
+      }
+      case '*': {
+        commentDepth = 1;
+        sawNewLine = false; // reset vars
+        state = ST_BLOCK;
+        break;
+      }
+      default: {
+        unget_char(scanner, c);
+        return emit(tok, TOK_SLASH);
+      }
+      }
+      break;
+    }
+    case ST_LINE: {
+      if (c == '\n' || c == EOF) {
+        unget_char(scanner, c);
+        state = ST_START;
+        break;
+      }
+      // accepts anything else, stays in ST_LINE
+      break;
+    }
+    case ST_BLOCK: {
+      if (c == '*') {
+        state = ST_BLOCK_STAR;
+        break;
+      }
+      if (c == '/') {
+        state = ST_BLOCK_SLASH;
+        break;
+      }
+      if (c == '\n') {
+        sawNewLine = true;
+        break;
+      }
+      if (c == EOF) {
+        // unterminated comment
+        return ERR_LEXICAL;
+      }
+      break;
+    }
+    case ST_BLOCK_STAR: {
+      if (c == '/') {
+        commentDepth--;
+        if (commentDepth != 0) {
+          state = ST_BLOCK;
+          break;
+        }
+        if (sawNewLine) {
+          state = ST_BLOCK_END;
+        } else {
+          state = ST_START;
+        }
+        break;
+      }
+      if (c == '*') {
+        break;
+      }
+      if (c == '\n') {
+        sawNewLine = true;
+        state = ST_BLOCK;
+        break;
+      }
+      if (c == EOF) {
+        return ERR_LEXICAL; // unterminated block
+      }
+      state = ST_BLOCK;
+      break;
+    }
+    case ST_BLOCK_END: {
+      if (c == ' ')
+        break;
+      if (c == '\n') {
+        return emit(tok, TOK_EOL);
+      }
+      if (c == EOF) {
+        unget_char(scanner, c);
+        return emit(tok, TOK_EOL);
+      }
+      return ERR_LEXICAL;
+    }
+    case ST_BLOCK_SLASH: {
+      switch (c) {
+      case '*': {
+        commentDepth++;
+        state = ST_BLOCK;
+        break;
+      }
+      case '/': {
+        break; // accept
+      }
+      case '\n': {
+        sawNewLine = true;
+        state = ST_BLOCK;
+        break;
+      }
+      case EOF: {
+        return ERR_LEXICAL;
+      }
+      default: {
+        state = ST_BLOCK;
+        break;
+      }
+      }
+      break;
+    }
+    case ST_STRING: {
+      switch (c) {
+      case '"': {
+        tok->lexeme = dynstr.data;
+        return emit(tok, TOK_STRING_LIT);
+      }
+      case '\\': {
+        state = ST_STRING_BACKSL;
+        break;
+      }
+      case '\n': {
+        // a real newline, not allowed
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL;
+      }
+      case EOF: {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL; // unterminated
+      }
+      default: {
+        // stay
+        APPEND(c);
+        break;
+      }
+      }
+      break;
+    }
+    case ST_STRING_BACKSL: {
+      switch (c) {
+      case '\\': {
+        APPEND('\\');
+        state = ST_STRING;
+        break;
+      }
+      case '"': {
+        APPEND('"');
+        state = ST_STRING;
+        break;
+      }
+      case 'n': {
+        APPEND('\n');
+        state = ST_STRING;
+        break;
+      }
+      case 'r': {
+        APPEND('\r');
+        state = ST_STRING;
+        break;
+      }
+      case 't': {
+        APPEND('\t');
+        state = ST_STRING;
+        break;
+      }
+      default: {
+        dynstr_free(&dynstr);
+        return ERR_LEXICAL; // invalid escape
+      }
+      }
+      break;
+    }
+    default:
+      return ERR_INTERNAL;
+    }
+  }
+}
+#undef APPEND

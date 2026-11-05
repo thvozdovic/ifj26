@@ -3,7 +3,7 @@
 
 CC = gcc
 CFLAGS = -std=c11 -Wall -Wextra -pedantic
-.PHONY: format clean
+.PHONY: format clean test lint
 
 ifj26: $(wildcard src/*.c src/*.h)
 	$(CC) $(CFLAGS) src/*.c -o ifj26 -g
@@ -20,3 +20,6 @@ TEST_SRCS = $(filter-out src/main.c, $(wildcard src/*.c)) $(wildcard tests/*.c)
 test:
 	$(CC) $(CFLAGS) -g -Isrc $(TEST_SRCS) -o test_runner -lcriterion
 	./test_runner
+
+lint:
+	cppcheck --std=c11 --enable=warning,style,performance,portability --error-exitcode=1 --inline-suppr --quiet src/
