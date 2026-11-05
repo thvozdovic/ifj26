@@ -11,6 +11,12 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
+typedef enum {
+  HT_OK,
+  HT_DUPLICATE_KEY,
+  HT_MEMORY_FAIL,
+  HT_INVALID_ARGUMENT
+} HashTableReturn;
 typedef struct {
   char *key;
   void *value;
@@ -24,8 +30,8 @@ typedef struct {
 
 typedef void (*FreeFunc)(void *);
 
-bool hash_table_init(HashTable *table, int capacity);
-bool hash_table_insert(HashTable *table, char *key, void *data);
+HashTableReturn hash_table_init(HashTable *table, int capacity);
+HashTableReturn hash_table_insert(HashTable *table, char *key, void *data);
 void *hash_table_find(HashTable *table, char *key);
 void hash_table_destroy(HashTable *table, FreeFunc freeValue);
 void hash_table_print(HashTable *table);

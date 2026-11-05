@@ -28,18 +28,18 @@ static size_t hash(char *key) {
   return hashValue;
 }
 
-bool hash_table_init(HashTable *table, int capacity) {
+HashTableReturn hash_table_init(HashTable *table, int capacity) {
   if ((table == NULL) || (capacity < 1)) {
-    return false;
+    return HT_INVALID_ARGUMENT;
   }
   table->capacity = capacity;
   table->elementArray = calloc(table->capacity, sizeof(HashTableElement));
   if (table->elementArray == NULL) {
     table->capacity = 0;
-    return false;
+    return HT_MEMORY_FAIL;
   }
   table->count = 0;
-  return true;
+  return HT_OK;
 }
 
 void hash_table_destroy(HashTable *table, FreeFunc freeValue) {
@@ -61,13 +61,13 @@ void hash_table_destroy(HashTable *table, FreeFunc freeValue) {
   table->count = 0;
 }
 
-static bool hash_table_resize(HashTable *table, int newCapacity) {
+static HashTableReturn hash_table_resize(HashTable *table, int newCapacity) {
   if ((table == NULL) || (newCapacity <= table->count)) {
-    return false;
+    return HT_INVALID_ARGUMENT;
   }
   HashTableElement *newArray = calloc(newCapacity, sizeof(HashTableElement));
   if (newArray == NULL) {
-    return false;
+    return HT_MEMORY_FAIL;
   }
 
   HashTableElement *oldArray = table->elementArray;
@@ -80,7 +80,9 @@ static bool hash_table_resize(HashTable *table, int newCapacity) {
 
   for (int i = 0; i < oldCapacity; i++) {
     if (oldArray[i].key != NULL) {
-      if (!hash_table_insert(table, oldArray[i].key, oldArray[i].value)) {
+      HashTableReturn errorCode =
+          hash_table_insert(table, oldArray[i].key, oldArray[i].value);
+      if (errorCode != HT_OK) {
         for (int j = 0; j < newCapacity; j++) {
           free(newArray[j].key);
         }
@@ -88,7 +90,7 @@ static bool hash_table_resize(HashTable *table, int newCapacity) {
         table->elementArray = oldArray;
         table->capacity = oldCapacity;
         table->count = oldCount;
-        return false;
+        return errorCode;
       }
     }
   }
@@ -96,17 +98,17 @@ static bool hash_table_resize(HashTable *table, int newCapacity) {
     free(oldArray[i].key);
   }
   free(oldArray);
-  return true;
+  return HT_OK;
 }
 
-// TODO: change bool into different error codes for malloc fail and duplicate
-bool hash_table_insert(HashTable *table, char *key, void *data) {
+HashTableReturn hash_table_insert(HashTable *table, char *key, void *data) {
   if ((table == NULL) || (key == NULL) || (data == NULL)) {
-    return false;
+    return HT_INVALID_ARGUMENT;
   }
   if (((table->count + 1) * 100) > (table->capacity * 70)) {
-    if (!hash_table_resize(table, table->capacity * 2)) {
-      return false;
+    HashTableReturn errorCode = hash_table_resize(table, table->capacity * 2);
+    if (errorCode != HT_OK) {
+      return errorCode;
     }
   }
 
@@ -114,21 +116,21 @@ bool hash_table_insert(HashTable *table, char *key, void *data) {
   size_t hashTablePos = hashVal % table->capacity;
   while (table->elementArray[hashTablePos].key != NULL) {
     if ((strcmp(table->elementArray[hashTablePos].key, key)) == 0) {
-      return false;
+      return HT_DUPLICATE_KEY;
     }
     hashTablePos = (hashTablePos + 1) % table->capacity;
   }
 
   char *keyCopy = malloc(strlen(key) + 1);
   if (keyCopy == NULL) {
-    return false;
+    return HT_MEMORY_FAIL;
   }
   strcpy(keyCopy, key);
 
   table->elementArray[hashTablePos].key = keyCopy;
   table->elementArray[hashTablePos].value = data;
   table->count++;
-  return true;
+  return HT_OK;
 }
 
 void *hash_table_find(HashTable *table, char *key) {
