@@ -88,6 +88,8 @@ typedef struct {
 
 void token_init(Token *token);
 
+void token_free(Token *token);
+
 typedef struct {
   const char *word;
   TokenType type;
