@@ -1,5 +1,6 @@
-# IFJ26 -> IFJcode26 compiler
-# Authors: Tomáš Hvozdovič (xhvozdt00)
+# Project: IFJ26 to IFJcode26 Compiler
+# File: Makefile
+# Author: Tomáš Hvozdovič (xhvozdt00)
 
 CC = gcc
 CFLAGS = -std=c11 -Wall -Wextra -pedantic

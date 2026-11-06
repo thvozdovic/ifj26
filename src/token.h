@@ -2,7 +2,7 @@
  * Project: IFJ26 to IFJcode26 Compiler
  * File: token.h
  * Author: Tomáš Hvozdovič (xhvozdt00)
- * Description: Declarations of types related to tokens
+ * Description: Token-related declarations
  */
 
 #ifndef TOKEN_H
@@ -89,9 +89,8 @@ typedef struct {
 void token_init(Token *token);
 
 /**
- * @brief Frees the internal lexeme, if allocated.
- * The token owns the allocated lexeme inside it,
- * free it once you're done using the token!
+ * Frees the token's lexeme. The token owns it; copy it (str_copy) if you
+ * need the text after freeing the token.
  */
 void token_free(Token *token);
 

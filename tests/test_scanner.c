@@ -1,6 +1,6 @@
 /*
  * Project: IFJ26 to IFJcode26 Compiler
- * File: tests/scanner.c
+ * File: test_scanner.c
  * Author: Tomáš Hvozdovič (xhvozdt00)
  * Description: Scanner tests
  * AI use: Written mostly using Claude Opus 5.5, prompts: "write a test file for

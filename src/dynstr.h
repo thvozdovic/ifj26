@@ -1,5 +1,9 @@
-// IFJ26 -> IFJcode26 compiler
-// Authors: Tomáš Hvozdovič (xhvozdt00)
+/*
+ * Project: IFJ26 to IFJcode26 Compiler
+ * File: dynstr.h
+ * Author: Tomáš Hvozdovič (xhvozdt00)
+ * Description: Dynamic string ADT
+ */
 
 #ifndef DYNSTR_H
 #define DYNSTR_H
