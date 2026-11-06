@@ -571,6 +571,12 @@ Test(indent, multiline_comment_ends_block_line) {
                 END);
 }
 
+Test(indent, tab_at_line_start) { expect_error("a\n\tb", ERR_LEXICAL); }
+Test(indent, tab_after_spaces) { expect_error("a\n  \tb", ERR_LEXICAL); }
+Test(indent, tab_only_line_is_blank) {
+  EXPECT_TOKENS("a\n\t\nb", ID("a"), EOL, ID("b"), END);
+}
+
 // ---------------------------------------------------------------- parentheses
 
 Test(parens, newline_is_whitespace) {
@@ -616,3 +622,48 @@ Test(parens, close_paren_indented_more) {
   EXPECT_TOKENS("f(\n  a,\n  )", ID("f"), T(TOK_LPAREN), ID("a"), T(TOK_COMMA),
                 T(TOK_RPAREN), END);
 }
+
+// ---------------------------------------------------------------- full program
+// clang-format off
+Test(program, spec_factorial) {
+  EXPECT_TOKENS(
+      "import ifj26.*\n"
+      "\n"
+      "def factorial(n: Int): Int =\n"
+      "  var result = 1\n"
+      "  var i: Int = n  // optional type\n"
+      "  while i > 1 do\n"
+      "    result = result * i\n"
+      "    i = i - 1\n"
+      "  result  // last expression\n"
+      "\n"
+      "@main def runFoo(): Unit =\n"
+      "  val n = readInt()\n"
+      "  val result = factorial(n)\n"
+      "  print(result)\n"
+      "  print(\"\\n\")\n",
+      T(TOK_KW_IMPORT), ID("ifj26"), T(TOK_DOT), T(TOK_STAR), EOL,
+      T(TOK_KW_DEF), ID("factorial"), T(TOK_LPAREN), ID("n"), T(TOK_COLON),
+      T(TOK_KW_INT), T(TOK_RPAREN), T(TOK_COLON), T(TOK_KW_INT), T(TOK_ASSIGN),
+      EOL, INDENT,
+      T(TOK_KW_VAR), ID("result"), T(TOK_ASSIGN), T(TOK_INT_LIT), EOL,
+      T(TOK_KW_VAR), ID("i"), T(TOK_COLON), T(TOK_KW_INT), T(TOK_ASSIGN),
+      ID("n"), EOL,
+      T(TOK_KW_WHILE), ID("i"), T(TOK_GT), T(TOK_INT_LIT), T(TOK_KW_DO), EOL,
+      INDENT,
+      ID("result"), T(TOK_ASSIGN), ID("result"), T(TOK_STAR), ID("i"), EOL,
+      ID("i"), T(TOK_ASSIGN), ID("i"), T(TOK_MINUS), T(TOK_INT_LIT), EOL,
+      DEDENT,
+      ID("result"), EOL,
+      DEDENT,
+      {TOK_AT_LABEL, "main"}, T(TOK_KW_DEF), ID("runFoo"), T(TOK_LPAREN),
+      T(TOK_RPAREN), T(TOK_COLON), T(TOK_KW_UNIT), T(TOK_ASSIGN), EOL, INDENT,
+      T(TOK_KW_VAL), ID("n"), T(TOK_ASSIGN), ID("readInt"), T(TOK_LPAREN),
+      T(TOK_RPAREN), EOL,
+      T(TOK_KW_VAL), ID("result"), T(TOK_ASSIGN), ID("factorial"),
+      T(TOK_LPAREN), ID("n"), T(TOK_RPAREN), EOL,
+      ID("print"), T(TOK_LPAREN), ID("result"), T(TOK_RPAREN), EOL,
+      ID("print"), T(TOK_LPAREN), STR("\n"), T(TOK_RPAREN), EOL,
+      DEDENT, END);
+}
+// clang-format on
