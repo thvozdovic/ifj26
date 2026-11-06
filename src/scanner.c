@@ -50,6 +50,13 @@ typedef enum {
 void scanner_init(Scanner *scanner, FILE *input) {
   scanner->input = input;
   scanner->line = 1;
+  scanner->atLineStart = true;
+  scanner->emittedAny = false;
+  scanner->pendingEol = false;
+  scanner->eolLine = 0;
+  scanner->hasHeld = false;
+
+  token_init(&scanner->held);
 }
 
 // returns -1 if EOF
@@ -128,7 +135,7 @@ static double parse_double(const char *lexeme) { return strtod(lexeme, NULL); }
     return (code);                                                             \
   } while (0)
 
-ErrorCode scanner_next(Scanner *scanner, Token *tok) {
+static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
   DynStr dynstr = {0};
   ScannerState state = ST_START;
 
@@ -708,3 +715,53 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
   }
 }
 #undef APPEND
+
+/*
+ * Wraps scanner_raw, handles EOLs according to the spec.
+ * 1. doesn't emit EOL before the first meaningful token
+ * 2. collapses multiple EOLs
+ * 3. emits EOL lazily, before the next meaningful token or EOF
+ */
+ErrorCode scanner_next(Scanner *scanner, Token *tok) {
+  if (scanner->pendingEol) {
+    // eol pending, emit it
+    scanner->pendingEol = false;
+    token_init(tok);
+    tok->type = TOK_EOL;
+    tok->line = scanner->eolLine;
+    return ERR_OK;
+  }
+  if (scanner->hasHeld) {
+    // emits the 'held' token
+    scanner->hasHeld = false;
+    *tok = scanner->held;
+    return ERR_OK;
+  }
+
+  while (true) {
+    ErrorCode err = scanner_raw(scanner, tok);
+    if (err != ERR_OK)
+      return err;
+
+    if (tok->type == TOK_EOL) {
+      if (!scanner->atLineStart) { // first newline of a run, remember its line
+        scanner->atLineStart = true;
+        scanner->eolLine = tok->line;
+      }
+      continue; // swallow it for now
+    }
+
+    // a real token (or EOF)
+    bool needEol = scanner->atLineStart && scanner->emittedAny;
+    scanner->atLineStart = false;
+    scanner->emittedAny = true;
+
+    if (needEol) {
+      scanner->held = *tok;
+      scanner->hasHeld = true;
+      scanner->pendingEol = true;
+      return scanner_next(scanner, tok); // returns the EOL now
+    }
+    return ERR_OK;
+  }
+}
