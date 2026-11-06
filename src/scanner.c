@@ -25,6 +25,8 @@ typedef enum {
   ST_INT_LIT,
   ST_INT_LIT_ZERO, // leading zero, either ends up as double or errors
   ST_INT_LIT_SEP,
+  ST_ZERO_LEAD,     // 0 + other digits, must end as double (007.5)
+  ST_ZERO_LEAD_SEP, // ^ but inside a separator (0_1.5)
   ST_DOT,
   ST_DEC_START,
   ST_DEC,
@@ -345,8 +347,14 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         state = ST_EXP;
         break;
       }
-      if (isdigit(c) || c == '_') {
-        FAIL(ERR_LEXICAL);
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_ZERO_LEAD;
+        break;
+      }
+      if (c == '_') {
+        state = ST_ZERO_LEAD_SEP;
+        break;
       }
       if (c == 'D' || c == 'd') {
         state = ST_DOUBLE_SUFFIX;
@@ -358,6 +366,42 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       dynstr_free(&dynstr);
       unget_char(scanner, c);
       return emit(tok, TOK_INT_LIT);
+    }
+    case ST_ZERO_LEAD: {
+      if (isdigit(c)) {
+        APPEND(c);
+        break;
+      }
+      if (c == '_') {
+        state = ST_ZERO_LEAD_SEP;
+        break;
+      }
+      if (c == '.') {
+        APPEND(c);
+        state = ST_DEC_START;
+        break;
+      }
+      if (c == 'e' || c == 'E') {
+        APPEND(c);
+        state = ST_EXP;
+        break;
+      }
+      if (c == 'd' || c == 'D') {
+        state = ST_DOUBLE_SUFFIX;
+        break;
+      }
+      // ended without becoming a double; int with a leading zero
+      FAIL(ERR_LEXICAL);
+    }
+    case ST_ZERO_LEAD_SEP: {
+      if (c == '_')
+        break;
+      if (isdigit(c)) {
+        APPEND(c);
+        state = ST_ZERO_LEAD;
+        break;
+      }
+      FAIL(ERR_LEXICAL);
     }
     case ST_INT_LIT_SEP: {
       if (c == '_')

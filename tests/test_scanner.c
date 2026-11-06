@@ -23,6 +23,13 @@
 /** An expected identifier with the given name. */
 #define ID(name) {TOK_ID, (name)}
 
+#define EOL T(TOK_EOL)
+#define INDENT T(TOK_INDENT)
+#define DEDENT T(TOK_DEDENT)
+#define END T(TOK_EOF)
+/** An expected string literal with the given content. */
+#define STR(text) {TOK_STRING_LIT, (text)}
+
 #define EXPECT_TOKENS(src, ...)                                                \
   do {                                                                         \
     const Expected expected_[] = {__VA_ARGS__};                                \
@@ -202,7 +209,7 @@ Test(scanner, line_numbers) {
   cr_assert_not_null(f);
   Scanner s;
   scanner_init(&s, f);
-  const int lines[] = {1, 1, 2, 3}; // a, EOL, EOL, b
+  const int lines[] = {1, 1, 3}; // a, EOL (one, collapsed), b
   for (size_t i = 0; i < sizeof lines / sizeof lines[0]; i++) {
     Token t;
     cr_assert_eq(scanner_next(&s, &t), ERR_OK);
@@ -332,6 +339,29 @@ Test(doubles, in_context) {
                 T(TOK_DOUBLE_LIT), T(TOK_STAR), T(TOK_INT_LIT), T(TOK_EOF));
 }
 
+Test(doubles, leading_zero_fraction) {
+  expect_double("00.5", 0.5);
+  expect_double("007.5", 7.5);
+}
+Test(doubles, leading_zero_exponent) { expect_double("00e5", 0.0); }
+Test(doubles, leading_zero_suffix) { expect_double("01d", 1.0); }
+Test(doubles, leading_zero_separator) { expect_double("0_1.5", 1.5); }
+Test(ints, leading_zero_separator) { expect_error("0_1", ERR_LEXICAL); }
+Test(doubles, leading_zero_sep_before_dot) {
+  expect_error("00_.5", ERR_LEXICAL);
+}
+Test(doubles, leading_zero_no_fraction) { expect_error("00.", ERR_LEXICAL); }
+Test(doubles, leading_zero_empty_exponent) { expect_error("00e", ERR_LEXICAL); }
+
+// forum: exponent may have leading zeros, but is always an integer
+Test(doubles, exponent_leading_zeros) {
+  expect_double("2e001", 20.0);
+  expect_double("2e-001", 0.2);
+}
+Test(doubles, fractional_exponent_is_two_tokens) {
+  EXPECT_TOKENS("2e0.01", T(TOK_DOUBLE_LIT), T(TOK_DOUBLE_LIT), END);
+}
+
 // ---------------------------------------------------------------- comments
 
 Test(comments, line) {
@@ -342,9 +372,10 @@ Test(comments, line_at_eof) {
   EXPECT_TOKENS("a // no newline", ID("a"), T(TOK_EOF));
 }
 
-Test(comments, line_only) {
-  EXPECT_TOKENS("// only\n", T(TOK_EOL), T(TOK_EOF));
-}
+// the newline should be ignored
+// "Fyzické řádky, které jsou pouze prázdné, obsahují jen bílé znaky či
+// komentáře, jsou ignorovány.”
+Test(comments, line_only) { EXPECT_TOKENS("// only\n", T(TOK_EOF)); }
 
 Test(comments, line_with_symbols) {
   EXPECT_TOKENS("a // $ { @ /* \" \nb", ID("a"), T(TOK_EOL), ID("b"),
@@ -398,11 +429,11 @@ Test(comments, multiline_at_eof) {
 }
 
 Test(comments, newline_after_inner_slash) {
-  EXPECT_TOKENS("/* a/\n */\nb", T(TOK_EOL), ID("b"), T(TOK_EOF));
+  EXPECT_TOKENS("/* a/\n */\nb", ID("b"), T(TOK_EOF));
 }
 
 Test(comments, newline_after_inner_star) {
-  EXPECT_TOKENS("/* a*\n */\nb", T(TOK_EOL), ID("b"), T(TOK_EOF));
+  EXPECT_TOKENS("/* a*\n */\nb", ID("b"), T(TOK_EOF));
 }
 
 Test(comments, token_after_multiline) {
@@ -450,3 +481,138 @@ Test(strings, invalid_escape_letter) { expect_error("\"\\a\"", ERR_LEXICAL); }
 Test(strings, backslash_at_eof) { expect_error("\"\\", ERR_LEXICAL); }
 
 Test(tabs, tab_midline) { EXPECT_TOKENS("a\tb", ID("a"), ID("b"), T(TOK_EOF)); }
+
+// ---------------------------------------------------------------- blank lines
+
+Test(lines, eols_collapse) {
+  EXPECT_TOKENS("a\n\n\nb", ID("a"), EOL, ID("b"), END);
+}
+Test(lines, no_eol_before_first_token) {
+  EXPECT_TOKENS("\n\n  \na", ID("a"), END);
+}
+Test(lines, whitespace_only_line) {
+  EXPECT_TOKENS("a\n     \nb", ID("a"), EOL, ID("b"), END);
+}
+Test(lines, comment_only_line) {
+  EXPECT_TOKENS("a\n// x\nb", ID("a"), EOL, ID("b"), END);
+}
+Test(lines, block_comment_only_lines) {
+  EXPECT_TOKENS("a\n/* x\n y */\nb", ID("a"), EOL, ID("b"), END);
+}
+Test(lines, no_eol_without_newline) { EXPECT_TOKENS("a", ID("a"), END); }
+Test(lines, trailing_blank_lines) {
+  EXPECT_TOKENS("a\n\n\n", ID("a"), EOL, END);
+}
+
+// ---------------------------------------------------------------- indentation
+
+Test(indent, simple_block) {
+  EXPECT_TOKENS("a\n  b\nc", ID("a"), EOL, INDENT, ID("b"), EOL, DEDENT,
+                ID("c"), END);
+}
+Test(indent, same_level) {
+  EXPECT_TOKENS("a\n  b\n  c", ID("a"), EOL, INDENT, ID("b"), EOL, ID("c"),
+                DEDENT, END);
+}
+Test(indent, nested_double_dedent) {
+  EXPECT_TOKENS("a\n  b\n    c\nd", ID("a"), EOL, INDENT, ID("b"), EOL, INDENT,
+                ID("c"), EOL, DEDENT, DEDENT, ID("d"), END);
+}
+Test(indent, partial_dedent) {
+  EXPECT_TOKENS("a\n  b\n    c\n  d\ne", ID("a"), EOL, INDENT, ID("b"), EOL,
+                INDENT, ID("c"), EOL, DEDENT, ID("d"), EOL, DEDENT, ID("e"),
+                END);
+}
+Test(indent, dedents_at_eof_no_newline) {
+  EXPECT_TOKENS("a\n  b\n    c", ID("a"), EOL, INDENT, ID("b"), EOL, INDENT,
+                ID("c"), DEDENT, DEDENT, END);
+}
+Test(indent, dedents_at_eof_with_newline) {
+  EXPECT_TOKENS("a\n  b\n", ID("a"), EOL, INDENT, ID("b"), EOL, DEDENT, END);
+}
+Test(indent, eof_repeats_after_dedents) {
+  EXPECT_TOKENS("a\n  b", ID("a"), EOL, INDENT, ID("b"), DEDENT, END, END, END);
+}
+Test(indent, any_width) {
+  EXPECT_TOKENS("a\n     b\nc", ID("a"), EOL, INDENT, ID("b"), EOL, DEDENT,
+                ID("c"), END);
+}
+Test(indent, bad_dedent) { expect_error("a\n    b\n  c", ERR_LEXICAL); }
+Test(indent, first_line_indented) { // scanner emits it, parser rejects (2)
+  EXPECT_TOKENS("  a", INDENT, ID("a"), DEDENT, END);
+}
+
+// blank / comment lines must not change the indentation level
+Test(indent, blank_line_in_block) {
+  EXPECT_TOKENS("a\n  b\n\n  c", ID("a"), EOL, INDENT, ID("b"), EOL, ID("c"),
+                DEDENT, END);
+}
+Test(indent, less_indented_whitespace_line) {
+  EXPECT_TOKENS("a\n  b\n \n  c", ID("a"), EOL, INDENT, ID("b"), EOL, ID("c"),
+                DEDENT, END);
+}
+Test(indent, more_indented_whitespace_line) {
+  EXPECT_TOKENS("a\n  b\n        \n  c", ID("a"), EOL, INDENT, ID("b"), EOL,
+                ID("c"), DEDENT, END);
+}
+Test(indent, comment_at_col0_in_block) {
+  EXPECT_TOKENS("a\n  b\n// x\n  c", ID("a"), EOL, INDENT, ID("b"), EOL,
+                ID("c"), DEDENT, END);
+}
+Test(indent, multiline_comment_in_block) {
+  EXPECT_TOKENS("a\n  b\n/* x\n y */\n  c", ID("a"), EOL, INDENT, ID("b"), EOL,
+                ID("c"), DEDENT, END);
+}
+Test(indent, inline_block_comment_before_token) { // indent = spaces before /*
+  EXPECT_TOKENS("a\n  /* c */ b", ID("a"), EOL, INDENT, ID("b"), DEDENT, END);
+}
+Test(indent, multiline_comment_ends_block_line) {
+  EXPECT_TOKENS("a\n  b /* x\n*/", ID("a"), EOL, INDENT, ID("b"), EOL, DEDENT,
+                END);
+}
+
+// ---------------------------------------------------------------- parentheses
+
+Test(parens, newline_is_whitespace) {
+  EXPECT_TOKENS("f(a,\n  b)", ID("f"), T(TOK_LPAREN), ID("a"), T(TOK_COMMA),
+                ID("b"), T(TOK_RPAREN), END);
+}
+Test(parens, eol_after_close) {
+  EXPECT_TOKENS("f(a,\n  b)\nx", ID("f"), T(TOK_LPAREN), ID("a"), T(TOK_COMMA),
+                ID("b"), T(TOK_RPAREN), EOL, ID("x"), END);
+}
+Test(parens, nested) {
+  EXPECT_TOKENS("f(g(a,\n  b),\n  c)\nx", ID("f"), T(TOK_LPAREN), ID("g"),
+                T(TOK_LPAREN), ID("a"), T(TOK_COMMA), ID("b"), T(TOK_RPAREN),
+                T(TOK_COMMA), ID("c"), T(TOK_RPAREN), EOL, ID("x"), END);
+}
+Test(parens, no_indent_inside) { // deeper continuation line is NOT an INDENT
+  EXPECT_TOKENS("a\n  f(x,\n        y)\n  b", ID("a"), EOL, INDENT, ID("f"),
+                T(TOK_LPAREN), ID("x"), T(TOK_COMMA), ID("y"), T(TOK_RPAREN),
+                EOL, ID("b"), DEDENT, END);
+}
+Test(parens, line_comment_inside) {
+  EXPECT_TOKENS("f(a, // c\n  b)", ID("f"), T(TOK_LPAREN), ID("a"),
+                T(TOK_COMMA), ID("b"), T(TOK_RPAREN), END);
+}
+Test(parens, multiline_block_comment_inside) {
+  EXPECT_TOKENS("f(a /* x\n y */, b)", ID("f"), T(TOK_LPAREN), ID("a"),
+                T(TOK_COMMA), ID("b"), T(TOK_RPAREN), END);
+}
+Test(parens, paren_in_string_not_counted) {
+  EXPECT_TOKENS("\"(\"\na", STR("("), EOL, ID("a"), END);
+}
+Test(parens, stray_close_does_not_go_negative) {
+  EXPECT_TOKENS("a)\nb", ID("a"), T(TOK_RPAREN), EOL, ID("b"), END);
+}
+Test(parens, continuation_not_indented_more) {
+  expect_error("a\n  g(x,\n  y)", ERR_LEXICAL); // y must be deeper than 2
+}
+
+Test(parens, close_paren_not_indented_more) {
+  expect_error("f(\n  a,\n)", ERR_LEXICAL);
+}
+Test(parens, close_paren_indented_more) {
+  EXPECT_TOKENS("f(\n  a,\n  )", ID("f"), T(TOK_LPAREN), ID("a"), T(TOK_COMMA),
+                T(TOK_RPAREN), END);
+}
