@@ -73,8 +73,8 @@ static void expect_int(const char *src, int64_t value) {
   cr_assert_eq(scanner_next(&s, &t), ERR_OK, "in \"%s\": scanner error", src);
   cr_assert_eq(t.type, TOK_INT_LIT, "in \"%s\": expected INT_LIT, got %s", src,
                token_name(t.type));
-  cr_assert_eq(t.int_val, value, "in \"%s\": expected %lld, got %lld", src,
-               (long long)value, (long long)t.int_val);
+  cr_assert_eq(t.intVal, value, "in \"%s\": expected %lld, got %lld", src,
+               (long long)value, (long long)t.intVal);
   cr_assert_eq(scanner_next(&s, &t), ERR_OK);
   cr_assert_eq(t.type, TOK_EOF, "in \"%s\": extra token %s after number", src,
                token_name(t.type));
@@ -91,8 +91,8 @@ static void expect_double(const char *src, double value) {
   cr_assert_eq(scanner_next(&s, &t), ERR_OK, "in \"%s\": scanner error", src);
   cr_assert_eq(t.type, TOK_DOUBLE_LIT, "in \"%s\": expected DOUBLE_LIT, got %s",
                src, token_name(t.type));
-  cr_assert_float_eq(t.dbl_val, value, 1e-12, "in \"%s\": expected %g, got %g",
-                     src, value, t.dbl_val);
+  cr_assert_float_eq(t.dblVal, value, 1e-12, "in \"%s\": expected %g, got %g",
+                     src, value, t.dblVal);
   cr_assert_eq(scanner_next(&s, &t), ERR_OK);
   cr_assert_eq(t.type, TOK_EOF, "in \"%s\": extra token %s after number", src,
                token_name(t.type));

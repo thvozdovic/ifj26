@@ -80,14 +80,19 @@ const char *token_name(TokenType type);
 
 typedef struct {
   TokenType type;
-  char *lexeme;    // TOK_ID, TOK_STRING_LIT; NULL otherwise
-  int64_t int_val; // TOK_INT_LIT
-  double dbl_val;  // TOK_DOUBLE_LIT
-  int line;        // for errors
+  char *lexeme;   // TOK_ID, TOK_STRING_LIT; NULL otherwise
+  int64_t intVal; // TOK_INT_LIT
+  double dblVal;  // TOK_DOUBLE_LIT
+  int line;       // for errors
 } Token;
 
 void token_init(Token *token);
 
+/**
+ * @brief Frees the internal lexeme, if allocated.
+ * The token owns the allocated lexeme inside it,
+ * free it once you're done using the token!
+ */
 void token_free(Token *token);
 
 typedef struct {

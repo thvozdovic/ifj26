@@ -10,8 +10,8 @@
 #include <stdlib.h>
 
 void token_init(Token *token) {
-  token->dbl_val = 0;
-  token->int_val = 0;
+  token->dblVal = 0;
+  token->intVal = 0;
   token->lexeme = NULL;
   token->line = 0;
   token->type = TOK_NONE;

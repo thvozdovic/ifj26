@@ -328,7 +328,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         FAIL(ERR_LEXICAL);
       } else {
         unget_char(scanner, c);
-        tok->int_val = parse_int(dynstr.data);
+        tok->intVal = parse_int(dynstr.data);
         dynstr_free(&dynstr);
         return emit(tok, TOK_INT_LIT);
       }
@@ -413,7 +413,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         FAIL(ERR_LEXICAL);
       }
       unget_char(scanner, c);
-      tok->dbl_val = parse_double(dynstr.data);
+      tok->dblVal = parse_double(dynstr.data);
       dynstr_free(&dynstr);
       return emit(tok, TOK_DOUBLE_LIT);
     }
@@ -465,7 +465,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         FAIL(ERR_LEXICAL);
       }
       unget_char(scanner, c);
-      tok->dbl_val = parse_double(dynstr.data);
+      tok->dblVal = parse_double(dynstr.data);
       dynstr_free(&dynstr);
       return emit(tok, TOK_DOUBLE_LIT);
     }
@@ -484,7 +484,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         FAIL(ERR_LEXICAL);
       }
       unget_char(scanner, c);
-      tok->dbl_val = parse_double(dynstr.data);
+      tok->dblVal = parse_double(dynstr.data);
       dynstr_free(&dynstr);
       return emit(tok, TOK_DOUBLE_LIT);
     }
