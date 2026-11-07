@@ -21,6 +21,7 @@ typedef enum {
   NODE_WHILE,
   NODE_ASSIGN,
   NODE_BINARY,
+  NODE_UNARY,
   NODE_BLOCK,
   NODE_CALL
 } NodeKind;
@@ -109,6 +110,12 @@ typedef struct Node {
       struct Node *right;
     } binary;
 
+    // NODE_UNARY
+    struct {
+      OpType op;
+      struct Node *expression;
+    } unary;
+
     // NODE_BLOCK
     struct {
       struct Node *first;
@@ -155,6 +162,8 @@ Node *node_while(Node *cond, Node *body);
 Node *node_assign(Node *ident, Node *value);
 
 Node *node_binary(OpType op, Node *left, Node *right);
+
+Node *node_unary(OpType op, Node *node);
 
 Node *node_block(void);
 

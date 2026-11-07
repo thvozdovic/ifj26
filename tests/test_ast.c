@@ -122,7 +122,7 @@ Test(node_new, every_kind) {
   const NodeKind kinds[] = {NODE_DECL,   NODE_FUNCDECL, NODE_IDENT,
                             NODE_PARAM,  NODE_LITERAL,  NODE_IF,
                             NODE_WHILE,  NODE_ASSIGN,   NODE_BINARY,
-                            NODE_BLOCK,  NODE_CALL};
+                            NODE_UNARY,  NODE_BLOCK,    NODE_CALL};
   for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
     Node *n = node_new(kinds[i]);
     cr_assert_not_null(n, "node_new failed for kind %d", kinds[i]);
@@ -140,7 +140,7 @@ Test(node_free, empty_nodes_of_every_kind) {
   const NodeKind kinds[] = {NODE_DECL,   NODE_FUNCDECL, NODE_IDENT,
                             NODE_PARAM,  NODE_LITERAL,  NODE_IF,
                             NODE_WHILE,  NODE_ASSIGN,   NODE_BINARY,
-                            NODE_BLOCK,  NODE_CALL};
+                            NODE_UNARY,  NODE_BLOCK,    NODE_CALL};
   for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
     node_free(node_new(kinds[i]));
 }
@@ -393,6 +393,78 @@ Test(binary, nested_on_right) {
   ASSERT_KIND(b->as.binary.right, NODE_BINARY);
   cr_assert_eq(b->as.binary.right->as.binary.op, OP_MUL);
   node_free(b);
+}
+
+// ---------------------------------------------------------------- unary
+
+Test(unary, operator_and_operand) {
+  Node *operand = id_node("a");
+  Node *u = node_unary(OP_MINUS, operand);
+  ASSERT_KIND(u, NODE_UNARY);
+  cr_assert_eq(u->as.unary.op, OP_MINUS);
+  cr_assert_eq(u->as.unary.expression, operand);
+  node_free(u);
+}
+
+Test(unary, has_no_type_yet) {
+  Node *u = node_unary(OP_MINUS, int_node(5));
+  cr_assert_eq(u->dataType, TYPE_UNKNOWN);
+  node_free(u);
+}
+
+Test(unary, operand_is_literal) {
+  Node *u = node_unary(OP_MINUS, int_node(5));
+  ASSERT_KIND(u->as.unary.expression, NODE_LITERAL);
+  cr_assert_eq(u->as.unary.expression->as.literal.value.i, 5);
+  node_free(u);
+}
+
+Test(unary, operand_is_expression) {
+  // -(a + b)
+  Node *bin = node_binary(OP_PLUS, id_node("a"), id_node("b"));
+  Node *u = node_unary(OP_MINUS, bin);
+  ASSERT_KIND(u->as.unary.expression, NODE_BINARY);
+  cr_assert_eq(u->as.unary.expression, bin);
+  node_free(u);
+}
+
+Test(unary, operand_is_call) {
+  Token f = make_tok(TOK_ID, "f");
+  Node *u = node_unary(OP_MINUS, node_funccall(&f, int_node(1)));
+  ASSERT_KIND(u->as.unary.expression, NODE_CALL);
+  node_free(u);
+}
+
+Test(unary, double_negation) {
+  // - -a
+  Node *u = node_unary(OP_MINUS, node_unary(OP_MINUS, id_node("a")));
+  ASSERT_KIND(u->as.unary.expression, NODE_UNARY);
+  assert_ident(u->as.unary.expression->as.unary.expression, "a");
+  node_free(u);
+}
+
+Test(unary, inside_binary) {
+  // a * -b
+  Node *b = node_binary(OP_MUL, id_node("a"), node_unary(OP_MINUS, id_node("b")));
+  ASSERT_KIND(b->as.binary.right, NODE_UNARY);
+  assert_ident(b->as.binary.right->as.unary.expression, "b");
+  node_free(b);
+}
+
+Test(unary, can_be_chained_in_a_list) {
+  // the node itself may be an element of a list (e.g. call arguments)
+  Node *args = NULL;
+  args = node_list_append(args, node_unary(OP_MINUS, id_node("a")));
+  args = node_list_append(args, int_node(1));
+  cr_assert_eq(list_length(args), 2);
+  ASSERT_KIND(args, NODE_UNARY);
+  node_free(args);
+}
+
+Test(unary, operand_is_freed) {
+  // run under valgrind: the operand subtree must be released by node_free
+  Node *u = node_unary(OP_MINUS, node_binary(OP_PLUS, id_node("a"), int_node(1)));
+  node_free(u);
 }
 
 // ---------------------------------------------------------------- block

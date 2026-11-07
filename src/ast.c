@@ -68,6 +68,9 @@ void node_free(Node *node) {
     node_free(node->as.binary.left);
     node_free(node->as.binary.right);
     break;
+  case NODE_UNARY:
+    node_free(node->as.unary.expression);
+    break;
   case NODE_BLOCK:
     node_free(node->as.blockStatement.first);
     break;
@@ -272,6 +275,16 @@ Node *node_binary(const OpType op, Node *leftNode, Node *rightNode) {
   binaryNode->as.binary.left = leftNode;
   binaryNode->as.binary.right = rightNode;
   return binaryNode;
+}
+
+Node *node_unary(const OpType op, Node *expression) {
+  Node *unaryNode = node_new(NODE_UNARY);
+  if (unaryNode == NULL)
+    return NULL;
+
+  unaryNode->as.unary.op = op;
+  unaryNode->as.unary.expression = expression;
+  return unaryNode;
 }
 
 Node *node_block() { return node_new(NODE_BLOCK); }
