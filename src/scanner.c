@@ -56,6 +56,14 @@ void scanner_init(Scanner *scanner, FILE *input) {
   scanner->eolLine = 0;
   scanner->hasHeld = false;
 
+  // indentation related
+  scanner->lineIndentation = 0;
+  scanner->lineHasTab = false;
+  scanner->indentStack[0] = 0;
+  scanner->indentTop = 0;
+  scanner->pendingDedents = 0;
+  scanner->pendingIndent = false;
+
   token_init(&scanner->held);
 }
 
@@ -135,18 +143,24 @@ static double parse_double(const char *lexeme) { return strtod(lexeme, NULL); }
     return (code);                                                             \
   } while (0)
 
+/* !! Memory outside the state variable (deviations from a pure FSM) !!
+ * - commentDepth: nesting depth of block comments (a finite automaton
+ *   can't count "infinite" nesting)
+ * - sawNewLine: whether the current block comment spans lines (would
+ *   otherwise double the block-comment states and make it less readable)
+ * - indent / sawTab: leading spaces of the line and whether it contained a
+ *   tab; only counted when scanner->atLineStart (set by scanner_next)
+ * The INDENT/DEDENT logic itself lives in scanner_next, not in this FSM.
+ */
 static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
   DynStr dynstr = {0};
   ScannerState state = ST_START;
 
-  /* These 2 variables are the only scanner memory outside the state variable:
-   * a *finite* automaton can't count nesting depth, and since the behavior of
-   * blocks differs based on whether they span across multiple lines, it'd
-   * double the block state count. Both are documented deviations from the pure
-   * FSM definition.
-   */
   int commentDepth = 0;
   bool sawNewLine = false;
+  int indent = 0;
+  bool sawTab = false;
+  bool counting = scanner->atLineStart; // whether to still count spaces
 
   token_init(tok);
 
@@ -154,8 +168,23 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
     int c = get_char(scanner);
     switch (state) {
     case ST_START: {
-      if (c == ' ' || c == '\t')
+      if (c == ' ') {
+        if (counting)
+          indent++;
         break;
+      }
+      if (c == '\t') {
+        if (counting)
+          sawTab = true;
+        break;
+      }
+      // here a char cannot be a space or tab anymore
+      // stop counting indentation and store vals
+      if (counting) {
+        counting = false;
+        scanner->lineIndentation = indent;
+        scanner->lineHasTab = sawTab;
+      }
       tok->line = scanner->line;
       switch (c) {
       case EOF:
@@ -715,20 +744,29 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
   }
 }
 #undef APPEND
+#undef FAIL
 
-/*
- * Wraps scanner_raw, handles EOLs according to the spec.
- * 1. doesn't emit EOL before the first meaningful token
- * 2. collapses multiple EOLs
- * 3. emits EOL lazily, before the next meaningful token or EOF
- */
 ErrorCode scanner_next(Scanner *scanner, Token *tok) {
+  token_init(tok);
   if (scanner->pendingEol) {
     // eol pending, emit it
     scanner->pendingEol = false;
-    token_init(tok);
-    tok->type = TOK_EOL;
     tok->line = scanner->eolLine;
+    emit(tok, TOK_EOL);
+    return ERR_OK;
+  }
+  if (scanner->pendingDedents > 0) {
+    scanner->pendingDedents--;
+    token_init(tok);
+    tok->type = TOK_DEDENT;
+    tok->line = scanner->held.line;
+    return ERR_OK;
+  }
+  if (scanner->pendingIndent) {
+    scanner->pendingIndent = false;
+    token_init(tok);
+    tok->type = TOK_INDENT;
+    tok->line = scanner->held.line;
     return ERR_OK;
   }
   if (scanner->hasHeld) {
@@ -752,15 +790,52 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
     }
 
     // a real token (or EOF)
+    bool isLineStart = scanner->atLineStart;
     bool needEol = scanner->atLineStart && scanner->emittedAny;
     scanner->atLineStart = false;
     scanner->emittedAny = true;
 
-    if (needEol) {
+    // handles indentation, either at EOF or a newline
+    if (tok->type == TOK_EOF) {
+      scanner->pendingDedents = scanner->indentTop; // one DEDENT per open block
+      scanner->indentTop = 0;
+    } else if (isLineStart) {
+      // first real token of a line, check indentation
+      // first, a line cannot begin with a leading tab
+      if (scanner->lineHasTab) {
+        token_free(tok);
+        return ERR_LEXICAL;
+      }
+      int cur = scanner->lineIndentation;
+      int top = scanner->indentStack[scanner->indentTop];
+      if (cur > top) {
+        // deeper than before, new block
+        if (scanner->indentTop + 1 >= INDENT_STACK_MAX) {
+          token_free(tok);
+          return ERR_LEXICAL; // nesting too deep
+        }
+        scanner->indentTop++;
+        scanner->indentStack[scanner->indentTop] = cur; // store the indent
+        scanner->pendingIndent = true;
+      } else if (cur < top) {
+        // shallower, close blocks until we reach this line's level
+        while (scanner->indentTop > 0 &&
+               scanner->indentStack[scanner->indentTop] > cur) {
+          scanner->indentTop--;      // shift the "pointer" to the top index
+          scanner->pendingDedents++; // and mark as pending dedent to be emitted
+        }
+        if (scanner->indentStack[scanner->indentTop] != cur) {
+          token_free(tok);
+          return ERR_LEXICAL; // dedent to a level that was never opened
+        }
+      }
+    }
+    if (needEol || scanner->pendingIndent || scanner->pendingDedents > 0) {
+      // something must come out before this token, store it
       scanner->held = *tok;
       scanner->hasHeld = true;
-      scanner->pendingEol = true;
-      return scanner_next(scanner, tok); // returns the EOL now
+      scanner->pendingEol = needEol;
+      return scanner_next(scanner, tok); // returns the first owed item
     }
     return ERR_OK;
   }
