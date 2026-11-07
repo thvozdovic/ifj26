@@ -670,3 +670,36 @@ Test(program, spec_factorial) {
       DEDENT, END);
 }
 // clang-format on
+
+/** Returns the n-th token (0-based) of src. */
+// AI Generated, as almost everything in here, as stated in the top comment.
+static Token nth_token(const char *src, size_t n) {
+  FILE *f = fmemopen((void *)src, strlen(src), "r");
+  cr_assert_not_null(f);
+  Scanner s;
+  scanner_init(&s, f);
+  Token t;
+  for (size_t i = 0; i <= n; i++) {
+    cr_assert_eq(scanner_next(&s, &t), ERR_OK, "in \"%s\": scanner error", src);
+    if (i < n)
+      token_free(&t);
+  }
+  fclose(f);
+  return t;
+}
+
+Test(parens, rparen_after_newline) {
+  Token t = nth_token("f(a,\n  )", 4); // f ( a , )
+  cr_assert_eq(t.type, TOK_RPAREN);
+  cr_assert(t.afterNewline);
+}
+Test(parens, rparen_same_line) {
+  Token t = nth_token("f(a,)", 4);
+  cr_assert_eq(t.type, TOK_RPAREN);
+  cr_assert_not(t.afterNewline);
+}
+Test(parens, flag_resets) { // only the first token after the newline
+  Token t = nth_token("f(a,\n  b, c)", 5); // f ( a , b ,
+  cr_assert_eq(t.type, TOK_COMMA);
+  cr_assert_not(t.afterNewline);
+}

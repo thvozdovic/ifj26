@@ -15,6 +15,7 @@ void token_init(Token *token) {
   token->lexeme = NULL;
   token->line = 0;
   token->type = TOK_NONE;
+  token->afterNewline = false;
 }
 
 void token_free(Token *token) {

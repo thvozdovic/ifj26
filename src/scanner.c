@@ -808,6 +808,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
         token_free(tok);
         return ERR_LEXICAL;
       }
+      tok->afterNewline = true; // first token after a newline inside parens
     }
 
     // track paren depth

@@ -8,6 +8,7 @@
 #ifndef TOKEN_H
 #define TOKEN_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum {
@@ -84,12 +85,19 @@ typedef struct {
   int64_t intVal; // TOK_INT_LIT
   double dblVal;  // TOK_DOUBLE_LIT
   int line;       // for errors
+
+  /*
+   * True if a newline inside parentheses came right before this token,
+   * the parser uses it to allow a trailing comma only before a ')' on a new
+   *line
+   */
+  bool afterNewline;
 } Token;
 
 void token_init(Token *token);
 
 /**
- * Frees the token's lexeme. The token owns it; copy it (str_copy) if you
+ * Frees the token's lexeme. The token owns it, copy it (str_copy) if you
  * need the text after freeing the token.
  */
 void token_free(Token *token);
