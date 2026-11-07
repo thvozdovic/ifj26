@@ -7,7 +7,9 @@
 
 #ifndef AST_H
 #define AST_H
+#include "stdbool.h"
 #include "token.h"
+#include "types.h"
 
 typedef enum {
   NODE_DECL,
@@ -23,25 +25,38 @@ typedef enum {
   NODE_CALL
 } NodeKind;
 
+typedef enum {
+  OP_PLUS,
+  OP_MINUS,
+  OP_DIV,
+  OP_MUL,
+  OP_LT,
+  OP_GT,
+  OP_EQ,
+  OP_NE,
+  OP_LE,
+  OP_GE
+} OpType;
+
 typedef struct Node {
   NodeKind kind;
   struct Node *next;
+  DataType dataType;
   union {
     // ---DECLARATIONS---
 
     // NODE_DECL
     struct {
-      TokenType declType; // TOKEN_KW_VAR or TOKEN_KW_VAL
+      bool isMutable;
       struct Node *id;
-      TokenType varType;
       struct Node *init;
     } decl;
 
     // NODE_FUNCDECL
     struct {
+      bool isMain;
       struct Node *id;
       struct Node *params;
-      TokenType returnType;
       struct Node *body;
     } funcDecl;
 
@@ -55,12 +70,10 @@ typedef struct Node {
     // NODE_PARAM
     struct {
       struct Node *id;
-      TokenType tType;
     } param;
 
     // NODE_LITERAL
     struct {
-      TokenType tType;
       union {
         long long i;
         double d;
@@ -91,7 +104,7 @@ typedef struct Node {
 
     // NODE_BINARY
     struct {
-      TokenType op;
+      OpType op;
       struct Node *left;
       struct Node *right;
     } binary;
@@ -116,24 +129,24 @@ void node_free(Node *node);
 
 char *str_copy(const char *src);
 
-void node_add_name_token(Node *node, Token *token);
+void node_add_name_token(Node *node, const Token *token);
 
-void node_add_value_token(Node *node, Token *token);
+void node_add_value_token(Node *node, const Token *token);
 
 void node_add_to_block(Node *block, Node *node);
 
 Node *node_list_append(Node *head, Node *node);
 
-Node *node_decl(TokenType declType, Token *idToken, TokenType varType,
-                Node *init);
+Node *node_decl(const Token *idToken, Node *init, bool isMutable);
 
-Node *node_funcdecl(Token *funcId, Node *params, Node *body, TokenType retType);
+Node *node_funcdecl(const Token *funcId, Node *params, Node *body,
+                    TokenType retType, bool isMain);
 
-Node *node_ident(Token *id);
+Node *node_ident(const Token *id);
 
-Node *node_param(Token *paramId, TokenType paramType);
+Node *node_param(const Token *paramId, TokenType paramType);
 
-Node *node_literal(Token *value);
+Node *node_literal(const Token *value);
 
 Node *node_if(Node *cond, Node *thenB, Node *elseB);
 
@@ -141,10 +154,10 @@ Node *node_while(Node *cond, Node *body);
 
 Node *node_assign(Node *ident, Node *value);
 
-Node *node_binary(TokenType op, Node *left, Node *right);
+Node *node_binary(OpType op, Node *left, Node *right);
 
 Node *node_block(void);
 
-Node *node_funccall(Token *funcId, Node *args);
+Node *node_funccall(const Token *funcId, Node *args);
 
 #endif

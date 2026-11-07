@@ -19,7 +19,7 @@ char *str_copy(const char *src) {
   return dst;
 }
 
-Node *node_new(NodeKind kind) {
+Node *node_new(const NodeKind kind) {
   Node *node = calloc(1, sizeof(Node));
   if (node == NULL)
     return NULL;
@@ -48,8 +48,7 @@ void node_free(Node *node) {
     node_free(node->as.param.id);
     break;
   case NODE_LITERAL:
-    if (node->as.literal.tType == TOK_STRING_LIT &&
-        node->as.literal.value.s != NULL)
+    if (node->dataType == TYPE_STRING && node->as.literal.value.s != NULL)
       free(node->as.literal.value.s);
     break;
   case NODE_WHILE:
@@ -84,7 +83,25 @@ void node_free(Node *node) {
   free(node);
 }
 
-void node_add_name_token(Node *node, Token *token) {
+static DataType set_datatype_from_token(const TokenType t) {
+  switch (t) {
+  case TOK_INT_LIT:
+  case TOK_KW_INT:
+    return TYPE_INT;
+  case TOK_DOUBLE_LIT:
+  case TOK_KW_DOUBLE:
+    return TYPE_DOUBLE;
+  case TOK_STRING_LIT:
+  case TOK_KW_STRING:
+    return TYPE_STRING;
+  case TOK_KW_UNIT:
+    return TYPE_UNIT;
+  default:
+    return TYPE_UNKNOWN;
+  }
+}
+
+void node_add_name_token(Node *node, const Token *token) {
   if (node == NULL || token->lexeme == NULL)
     return;
   switch (node->kind) {
@@ -96,11 +113,11 @@ void node_add_name_token(Node *node, Token *token) {
   }
 }
 
-void node_add_value_token(Node *node, Token *token) {
+void node_add_value_token(Node *node, const Token *token) {
   if (node == NULL || token == NULL || node->kind != NODE_LITERAL)
     return;
 
-  node->as.literal.tType = token->type;
+  node->dataType = set_datatype_from_token(token->type);
 
   switch (token->type) {
   case TOK_INT_LIT:
@@ -129,50 +146,44 @@ void node_add_to_block(Node *block, Node *node) {
   }
 }
 
-Node *node_decl(TokenType declTypeToken, Token *idToken, TokenType varTypeToken,
-                Node *init) {
+Node *node_decl(const Token *idToken, Node *init, const bool isMutable) {
   Node *declNode = node_new(NODE_DECL);
   if (declNode == NULL)
     return NULL;
 
-  Node *identNode = node_new(NODE_IDENT);
+  Node *identNode = node_ident(idToken);
   if (identNode == NULL) {
     free(declNode);
     return NULL;
   }
 
-  node_add_name_token(identNode, idToken);
-
-  declNode->as.decl.declType = declTypeToken;
+  declNode->as.decl.isMutable = isMutable;
   declNode->as.decl.id = identNode;
-  declNode->as.decl.varType = varTypeToken;
   declNode->as.decl.init = init;
   return declNode;
 }
 
-Node *node_funcdecl(Token *funcId, Node *paramNode, Node *bodyNode,
-                    TokenType retType) {
+Node *node_funcdecl(const Token *funcId, Node *params, Node *bodyNode,
+                    const TokenType retType, const bool isMain) {
   Node *funcDeclNode = node_new(NODE_FUNCDECL);
   if (funcDeclNode == NULL)
     return NULL;
 
-  Node *idNode = node_new(NODE_IDENT);
+  Node *idNode = node_ident(funcId);
   if (idNode == NULL) {
     free(funcDeclNode);
     return NULL;
   }
 
-  node_add_name_token(idNode, funcId);
-
-  funcDeclNode->as.funcDecl.returnType = retType;
-
   funcDeclNode->as.funcDecl.id = idNode;
-  funcDeclNode->as.funcDecl.params = paramNode;
+  funcDeclNode->as.funcDecl.isMain = isMain;
+  funcDeclNode->as.funcDecl.params = params;
+  funcDeclNode->dataType = set_datatype_from_token(retType);
   funcDeclNode->as.funcDecl.body = bodyNode;
   return funcDeclNode;
 }
 
-Node *node_ident(Token *id) {
+Node *node_ident(const Token *id) {
   Node *identNode = node_new(NODE_IDENT);
   if (identNode == NULL)
     return NULL;
@@ -181,7 +192,7 @@ Node *node_ident(Token *id) {
   return identNode;
 }
 
-Node *node_param(Token *paramId, TokenType paramType) {
+Node *node_param(const Token *paramId, const TokenType paramType) {
   Node *paramNode = node_new(NODE_PARAM);
   if (paramNode == NULL)
     return NULL;
@@ -193,7 +204,7 @@ Node *node_param(Token *paramId, TokenType paramType) {
   }
 
   paramNode->as.param.id = idNode;
-  paramNode->as.param.tType = paramType;
+  paramNode->dataType = set_datatype_from_token(paramType);
   return paramNode;
 }
 
@@ -210,7 +221,7 @@ Node *node_list_append(Node *head, Node *node) {
   return head;
 }
 
-Node *node_literal(Token *value) {
+Node *node_literal(const Token *value) {
   if (value == NULL)
     return NULL;
   Node *literalNode = node_new(NODE_LITERAL);
@@ -252,7 +263,7 @@ Node *node_assign(Node *idNode, Node *valueNode) {
   return assignNode;
 }
 
-Node *node_binary(TokenType op, Node *leftNode, Node *rightNode) {
+Node *node_binary(const OpType op, Node *leftNode, Node *rightNode) {
   Node *binaryNode = node_new(NODE_BINARY);
   if (binaryNode == NULL)
     return NULL;
@@ -265,7 +276,7 @@ Node *node_binary(TokenType op, Node *leftNode, Node *rightNode) {
 
 Node *node_block() { return node_new(NODE_BLOCK); }
 
-Node *node_funccall(Token *funcId, Node *args) {
+Node *node_funccall(const Token *funcId, Node *args) {
   Node *funcCallNode = node_new(NODE_CALL);
   if (funcCallNode == NULL)
     return NULL;

@@ -3,7 +3,8 @@
  * File: tests/ast.c
  * Author: Tomáš Balog (xbalogt00)
  * Description: AST tests
- * AI use: Written using Claude Sonnet 5.5, prompt: "write a test file in form of criterion for ast"
+ * AI use: Written using Claude Sonnet 5.5, prompts: "write a test file in form
+ * of criterion for ast", "rewrite the tests for the changed ast".
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -43,7 +44,7 @@ static Node *id_node(const char *name) {
   return n;
 }
 
-/** Checks that @p n is a node of kind @p kind. */
+/** Checks that @p n is a node of kind @p k. */
 #define ASSERT_KIND(n, k)                                                      \
   do {                                                                         \
     cr_assert_not_null((n), "expected node of kind %d, got NULL", (k));        \
@@ -56,8 +57,9 @@ static void assert_ident(const Node *n, const char *name) {
   cr_assert_not_null(n);
   cr_assert_eq(n->kind, NODE_IDENT);
   cr_assert_not_null(n->as.ident.name);
-  cr_assert_str_eq(n->as.ident.name, name, "expected identifier \"%s\", got \"%s\"",
-                   name, n->as.ident.name);
+  cr_assert_str_eq(n->as.ident.name, name,
+                   "expected identifier \"%s\", got \"%s\"", name,
+                   n->as.ident.name);
 }
 
 /** Counts the nodes in a list linked through next. */
@@ -104,16 +106,23 @@ Test(node_new, is_zero_initialised) {
   Node *n = node_new(NODE_IF);
   cr_assert_not_null(n);
   cr_assert_null(n->next);
+  cr_assert_eq(n->dataType, TYPE_UNKNOWN);
   cr_assert_null(n->as.ifStatement.cond);
   cr_assert_null(n->as.ifStatement.thenBranch);
   cr_assert_null(n->as.ifStatement.elseBranch);
   node_free(n);
 }
 
+Test(node_new, type_unknown_is_zero) {
+  // node_new relies on calloc, so "no type yet" must be the zero value
+  cr_assert_eq((int)TYPE_UNKNOWN, 0);
+}
+
 Test(node_new, every_kind) {
-  const NodeKind kinds[] = {NODE_DECL,   NODE_FUNCDECL, NODE_IDENT, NODE_PARAM,
-                            NODE_LITERAL, NODE_IF,     NODE_WHILE, NODE_ASSIGN,
-                            NODE_BINARY, NODE_BLOCK,   NODE_CALL};
+  const NodeKind kinds[] = {NODE_DECL,   NODE_FUNCDECL, NODE_IDENT,
+                            NODE_PARAM,  NODE_LITERAL,  NODE_IF,
+                            NODE_WHILE,  NODE_ASSIGN,   NODE_BINARY,
+                            NODE_BLOCK,  NODE_CALL};
   for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
     Node *n = node_new(kinds[i]);
     cr_assert_not_null(n, "node_new failed for kind %d", kinds[i]);
@@ -128,9 +137,10 @@ Test(node_free, null_is_safe) { node_free(NULL); }
 
 Test(node_free, empty_nodes_of_every_kind) {
   // Children are NULL, so freeing must not touch them.
-  const NodeKind kinds[] = {NODE_DECL,   NODE_FUNCDECL, NODE_IDENT, NODE_PARAM,
-                            NODE_LITERAL, NODE_IF,     NODE_WHILE, NODE_ASSIGN,
-                            NODE_BINARY, NODE_BLOCK,   NODE_CALL};
+  const NodeKind kinds[] = {NODE_DECL,   NODE_FUNCDECL, NODE_IDENT,
+                            NODE_PARAM,  NODE_LITERAL,  NODE_IF,
+                            NODE_WHILE,  NODE_ASSIGN,   NODE_BINARY,
+                            NODE_BLOCK,  NODE_CALL};
   for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
     node_free(node_new(kinds[i]));
 }
@@ -143,6 +153,13 @@ Test(node_free, frees_whole_next_chain) {
   node_free(head); // run under valgrind to see leaks
 }
 
+Test(node_free, string_literal_is_freed_by_data_type) {
+  Token t = make_tok(TOK_STRING_LIT, "text");
+  Node *n = node_literal(&t);
+  cr_assert_eq(n->dataType, TYPE_STRING);
+  node_free(n); // valgrind: the copied string must be released
+}
+
 // ---------------------------------------------------------------- ident
 
 Test(ident, name_is_copied) {
@@ -151,6 +168,12 @@ Test(ident, name_is_copied) {
   ASSERT_KIND(n, NODE_IDENT);
   assert_ident(n, "abc");
   cr_assert_neq(n->as.ident.name, t.lexeme, "name must be a copy");
+  node_free(n);
+}
+
+Test(ident, has_no_type_yet) {
+  Node *n = id_node("a");
+  cr_assert_eq(n->dataType, TYPE_UNKNOWN);
   node_free(n);
 }
 
@@ -180,7 +203,7 @@ Test(ident, add_name_token_null_lexeme) {
 Test(literal, int_value) {
   Node *n = int_node(42);
   ASSERT_KIND(n, NODE_LITERAL);
-  cr_assert_eq(n->as.literal.tType, TOK_INT_LIT);
+  cr_assert_eq(n->dataType, TYPE_INT);
   cr_assert_eq(n->as.literal.value.i, 42);
   node_free(n);
 }
@@ -199,7 +222,7 @@ Test(literal, double_value) {
   t.dbl_val = 3.5;
   Node *n = node_literal(&t);
   ASSERT_KIND(n, NODE_LITERAL);
-  cr_assert_eq(n->as.literal.tType, TOK_DOUBLE_LIT);
+  cr_assert_eq(n->dataType, TYPE_DOUBLE);
   cr_assert_float_eq(n->as.literal.value.d, 3.5, 1e-12);
   node_free(n);
 }
@@ -208,7 +231,7 @@ Test(literal, string_value_is_copied) {
   Token t = make_tok(TOK_STRING_LIT, "text");
   Node *n = node_literal(&t);
   ASSERT_KIND(n, NODE_LITERAL);
-  cr_assert_eq(n->as.literal.tType, TOK_STRING_LIT);
+  cr_assert_eq(n->dataType, TYPE_STRING);
   cr_assert_str_eq(n->as.literal.value.s, "text");
   cr_assert_neq(n->as.literal.value.s, t.lexeme, "string must be a copy");
   node_free(n);
@@ -218,11 +241,20 @@ Test(literal, empty_string) {
   Token t = make_tok(TOK_STRING_LIT, "");
   Node *n = node_literal(&t);
   cr_assert_not_null(n);
+  cr_assert_eq(n->dataType, TYPE_STRING);
   cr_assert_str_eq(n->as.literal.value.s, "");
   node_free(n);
 }
 
 Test(literal, null_token) { cr_assert_null(node_literal(NULL)); }
+
+Test(literal, non_literal_token_stays_unknown) {
+  Token t = make_tok(TOK_PLUS, NULL);
+  Node *n = node_literal(&t);
+  cr_assert_not_null(n);
+  cr_assert_eq(n->dataType, TYPE_UNKNOWN);
+  node_free(n);
+}
 
 Test(literal, add_value_token_ignores_other_kinds) {
   Token t = make_tok(TOK_INT_LIT, NULL);
@@ -230,6 +262,7 @@ Test(literal, add_value_token_ignores_other_kinds) {
   Node *n = node_new(NODE_IDENT);
   node_add_value_token(n, &t); // must not crash or write anything
   cr_assert_null(n->as.ident.name);
+  cr_assert_eq(n->dataType, TYPE_UNKNOWN);
   node_free(n);
 }
 
@@ -238,35 +271,41 @@ Test(literal, add_value_token_null_arguments) {
   Node *n = node_new(NODE_LITERAL);
   node_add_value_token(NULL, &t);
   node_add_value_token(n, NULL);
+  cr_assert_eq(n->dataType, TYPE_UNKNOWN);
   node_free(n);
 }
 
 // ---------------------------------------------------------------- decl
 
-Test(decl, var_without_type) {
+Test(decl, var_is_mutable) {
   Token id = make_tok(TOK_ID, "w");
-  Node *d = node_decl(TOK_KW_VAR, &id, TOK_NONE, int_node(1));
+  Node *d = node_decl(&id, int_node(1), true);
   ASSERT_KIND(d, NODE_DECL);
-  cr_assert_eq(d->as.decl.declType, TOK_KW_VAR);
-  cr_assert_eq(d->as.decl.varType, TOK_NONE);
+  cr_assert(d->as.decl.isMutable);
   assert_ident(d->as.decl.id, "w");
   ASSERT_KIND(d->as.decl.init, NODE_LITERAL);
   node_free(d);
 }
 
-Test(decl, val_with_type) {
+Test(decl, val_is_not_mutable) {
   Token id = make_tok(TOK_ID, "n");
-  Node *d = node_decl(TOK_KW_VAL, &id, TOK_KW_INT, int_node(1));
+  Node *d = node_decl(&id, int_node(1), false);
   ASSERT_KIND(d, NODE_DECL);
-  cr_assert_eq(d->as.decl.declType, TOK_KW_VAL);
-  cr_assert_eq(d->as.decl.varType, TOK_KW_INT);
+  cr_assert_not(d->as.decl.isMutable);
+  node_free(d);
+}
+
+Test(decl, type_is_unknown_until_semantic_analysis) {
+  Token id = make_tok(TOK_ID, "w");
+  Node *d = node_decl(&id, int_node(1), true);
+  cr_assert_eq(d->dataType, TYPE_UNKNOWN);
   node_free(d);
 }
 
 Test(decl, init_is_any_expression) {
   Token id = make_tok(TOK_ID, "w");
-  Node *init = node_binary(TOK_PLUS, id_node("x"), id_node("z"));
-  Node *d = node_decl(TOK_KW_VAR, &id, TOK_NONE, init);
+  Node *init = node_binary(OP_PLUS, id_node("x"), id_node("z"));
+  Node *d = node_decl(&id, init, true);
   cr_assert_eq(d->as.decl.init, init);
   ASSERT_KIND(d->as.decl.init, NODE_BINARY);
   node_free(d);
@@ -275,14 +314,14 @@ Test(decl, init_is_any_expression) {
 Test(decl, init_is_function_call) {
   Token id = make_tok(TOK_ID, "r");
   Token f = make_tok(TOK_ID, "f");
-  Node *d = node_decl(TOK_KW_VAR, &id, TOK_NONE, node_funccall(&f, NULL));
+  Node *d = node_decl(&id, node_funccall(&f, NULL), true);
   ASSERT_KIND(d->as.decl.init, NODE_CALL);
   node_free(d);
 }
 
 Test(decl, name_is_copied) {
   Token id = make_tok(TOK_ID, "w");
-  Node *d = node_decl(TOK_KW_VAR, &id, TOK_NONE, int_node(1));
+  Node *d = node_decl(&id, int_node(1), true);
   cr_assert_neq(d->as.decl.id->as.ident.name, id.lexeme);
   node_free(d);
 }
@@ -298,7 +337,7 @@ Test(assign, simple) {
 }
 
 Test(assign, value_is_expression) {
-  Node *bin = node_binary(TOK_PLUS, id_node("b"), int_node(1));
+  Node *bin = node_binary(OP_PLUS, id_node("b"), int_node(1));
   Node *a = node_assign(id_node("a"), bin);
   cr_assert_eq(a->as.assign.value, bin);
   ASSERT_KIND(a->as.assign.value, NODE_BINARY);
@@ -310,24 +349,35 @@ Test(assign, value_is_expression) {
 Test(binary, children_and_operator) {
   Node *l = id_node("a");
   Node *r = int_node(1);
-  Node *b = node_binary(TOK_PLUS, l, r);
+  Node *b = node_binary(OP_PLUS, l, r);
   ASSERT_KIND(b, NODE_BINARY);
-  cr_assert_eq(b->as.binary.op, TOK_PLUS);
+  cr_assert_eq(b->as.binary.op, OP_PLUS);
   cr_assert_eq(b->as.binary.left, l);
   cr_assert_eq(b->as.binary.right, r);
   node_free(b);
 }
 
-Test(binary, relational_operator) {
-  Node *b = node_binary(TOK_LT, id_node("a"), int_node(2));
-  cr_assert_eq(b->as.binary.op, TOK_LT);
+Test(binary, every_operator_is_stored) {
+  const OpType ops[] = {OP_PLUS, OP_MINUS, OP_DIV, OP_MUL, OP_LT,
+                        OP_GT,   OP_EQ,    OP_NE,  OP_LE,  OP_GE};
+  for (size_t i = 0; i < sizeof ops / sizeof ops[0]; i++) {
+    Node *b = node_binary(ops[i], id_node("a"), int_node(1));
+    cr_assert_not_null(b);
+    cr_assert_eq(b->as.binary.op, ops[i], "operator %zu was not stored", i);
+    node_free(b);
+  }
+}
+
+Test(binary, has_no_type_yet) {
+  Node *b = node_binary(OP_LT, id_node("a"), int_node(2));
+  cr_assert_eq(b->dataType, TYPE_UNKNOWN);
   node_free(b);
 }
 
 Test(binary, left_associative_chain) {
   // a + b + c  =>  (a + b) + c
-  Node *b = node_binary(TOK_PLUS, id_node("a"), id_node("b"));
-  b = node_binary(TOK_PLUS, b, id_node("c"));
+  Node *b = node_binary(OP_PLUS, id_node("a"), id_node("b"));
+  b = node_binary(OP_PLUS, b, id_node("c"));
   ASSERT_KIND(b->as.binary.left, NODE_BINARY);
   ASSERT_KIND(b->as.binary.right, NODE_IDENT);
   assert_ident(b->as.binary.left->as.binary.left, "a");
@@ -338,10 +388,10 @@ Test(binary, left_associative_chain) {
 
 Test(binary, nested_on_right) {
   // a + (b * c)
-  Node *inner = node_binary(TOK_STAR, id_node("b"), id_node("c"));
-  Node *b = node_binary(TOK_PLUS, id_node("a"), inner);
+  Node *inner = node_binary(OP_MUL, id_node("b"), id_node("c"));
+  Node *b = node_binary(OP_PLUS, id_node("a"), inner);
   ASSERT_KIND(b->as.binary.right, NODE_BINARY);
-  cr_assert_eq(b->as.binary.right->as.binary.op, TOK_STAR);
+  cr_assert_eq(b->as.binary.right->as.binary.op, OP_MUL);
   node_free(b);
 }
 
@@ -461,7 +511,7 @@ Test(list_append, appends_in_order) {
 // ---------------------------------------------------------------- if / while
 
 Test(if_stmt, children) {
-  Node *cond = node_binary(TOK_LT, id_node("a"), int_node(2));
+  Node *cond = node_binary(OP_LT, id_node("a"), int_node(2));
   Node *thenB = node_block();
   Node *elseB = node_block();
   Node *n = node_if(cond, thenB, elseB);
@@ -478,28 +528,28 @@ Test(if_stmt, branches_with_statements) {
   Node *elseB = node_block();
   node_add_to_block(elseB, node_assign(id_node("a"), int_node(2)));
   node_add_to_block(elseB, node_assign(id_node("b"), int_node(3)));
-  Node *n = node_if(node_binary(TOK_LT, id_node("a"), int_node(2)), thenB,
-                    elseB);
-  cr_assert_eq(list_length(n->as.ifStatement.thenBranch->as.blockStatement.first),
-               1);
-  cr_assert_eq(list_length(n->as.ifStatement.elseBranch->as.blockStatement.first),
-               2);
+  Node *n =
+      node_if(node_binary(OP_LT, id_node("a"), int_node(2)), thenB, elseB);
+  cr_assert_eq(
+      list_length(n->as.ifStatement.thenBranch->as.blockStatement.first), 1);
+  cr_assert_eq(
+      list_length(n->as.ifStatement.elseBranch->as.blockStatement.first), 2);
   node_free(n);
 }
 
 Test(if_stmt, nested_if) {
-  Node *innerIf = node_if(node_binary(TOK_LT, id_node("a"), int_node(1)),
+  Node *innerIf = node_if(node_binary(OP_LT, id_node("a"), int_node(1)),
                           node_block(), node_block());
   Node *thenB = node_block();
   node_add_to_block(thenB, innerIf);
-  Node *n = node_if(node_binary(TOK_LT, id_node("b"), int_node(1)), thenB,
+  Node *n = node_if(node_binary(OP_LT, id_node("b"), int_node(1)), thenB,
                     node_block());
   ASSERT_KIND(n->as.ifStatement.thenBranch->as.blockStatement.first, NODE_IF);
   node_free(n);
 }
 
 Test(while_stmt, children) {
-  Node *cond = node_binary(TOK_LT, id_node("a"), int_node(2));
+  Node *cond = node_binary(OP_LT, id_node("a"), int_node(2));
   Node *body = node_block();
   Node *n = node_while(cond, body);
   ASSERT_KIND(n, NODE_WHILE);
@@ -512,7 +562,7 @@ Test(while_stmt, body_with_statements) {
   Node *body = node_block();
   node_add_to_block(body, node_assign(id_node("a"), int_node(1)));
   node_add_to_block(body, node_assign(id_node("b"), int_node(2)));
-  Node *n = node_while(node_binary(TOK_LT, id_node("a"), int_node(2)), body);
+  Node *n = node_while(node_binary(OP_LT, id_node("a"), int_node(2)), body);
   cr_assert_eq(list_length(n->as.whileStatement.body->as.blockStatement.first),
                2);
   node_free(n);
@@ -525,7 +575,31 @@ Test(param, name_and_type) {
   Node *p = node_param(&id, TOK_KW_INT);
   ASSERT_KIND(p, NODE_PARAM);
   assert_ident(p->as.param.id, "x");
-  cr_assert_eq(p->as.param.tType, TOK_KW_INT);
+  cr_assert_eq(p->dataType, TYPE_INT);
+  node_free(p);
+}
+
+Test(param, type_keywords_map_to_data_types) {
+  Token id = make_tok(TOK_ID, "x");
+  const struct {
+    TokenType tok;
+    DataType type;
+  } cases[] = {{TOK_KW_INT, TYPE_INT},
+               {TOK_KW_DOUBLE, TYPE_DOUBLE},
+               {TOK_KW_STRING, TYPE_STRING}};
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    Node *p = node_param(&id, cases[i].tok);
+    cr_assert_not_null(p);
+    cr_assert_eq(p->dataType, cases[i].type, "case %zu: expected %d, got %d", i,
+                 cases[i].type, p->dataType);
+    node_free(p);
+  }
+}
+
+Test(param, not_a_type_token_is_unknown) {
+  Token id = make_tok(TOK_ID, "x");
+  Node *p = node_param(&id, TOK_PLUS);
+  cr_assert_eq(p->dataType, TYPE_UNKNOWN);
   node_free(p);
 }
 
@@ -544,16 +618,16 @@ Test(param, list_of_params) {
   params = node_list_append(params, node_param(&z, TOK_KW_STRING));
   cr_assert_eq(list_length(params), 2);
   assert_ident(params->as.param.id, "x");
-  cr_assert_eq(params->as.param.tType, TOK_KW_INT);
+  cr_assert_eq(params->dataType, TYPE_INT);
   ASSERT_KIND(params->next, NODE_PARAM);
   assert_ident(params->next->as.param.id, "z");
-  cr_assert_eq(params->next->as.param.tType, TOK_KW_STRING);
+  cr_assert_eq(params->next->dataType, TYPE_STRING);
   node_free(params);
 }
 
-// ---------------------------------------------------------------- funcdef
+// ---------------------------------------------------------------- funcdecl
 
-Test(funcdef, with_params_and_body) {
+Test(funcdecl, with_params_and_body) {
   // def y(x: Int, z: Int): Int = { var w = x + z; w }
   Token name = make_tok(TOK_ID, "y");
   Token x = make_tok(TOK_ID, "x");
@@ -565,33 +639,66 @@ Test(funcdef, with_params_and_body) {
   params = node_list_append(params, node_param(&z, TOK_KW_INT));
 
   Node *body = node_block();
-  Node *init = node_binary(TOK_PLUS, id_node("x"), id_node("z"));
-  node_add_to_block(body, node_decl(TOK_KW_VAR, &w, TOK_NONE, init));
+  Node *init = node_binary(OP_PLUS, id_node("x"), id_node("z"));
+  node_add_to_block(body, node_decl(&w, init, true));
   node_add_to_block(body, id_node("w"));
 
-  Node *fn = node_funcdecl(&name, params, body, TOK_KW_INT);
+  Node *fn = node_funcdecl(&name, params, body, TOK_KW_INT, false);
   ASSERT_KIND(fn, NODE_FUNCDECL);
   assert_ident(fn->as.funcDecl.id, "y");
   cr_assert_eq(fn->as.funcDecl.params, params);
   cr_assert_eq(fn->as.funcDecl.body, body);
-  cr_assert_eq(fn->as.funcDecl.returnType, TOK_KW_INT);
+  cr_assert_eq(fn->dataType, TYPE_INT);
+  cr_assert_not(fn->as.funcDecl.isMain);
   cr_assert_eq(list_length(fn->as.funcDecl.params), 2);
   cr_assert_eq(list_length(fn->as.funcDecl.body->as.blockStatement.first), 2);
   node_free(fn);
 }
 
-Test(funcdef, without_params) {
+Test(funcdecl, without_params) {
   Token name = make_tok(TOK_ID, "f");
-  Node *fn = node_funcdecl(&name, NULL, node_block(), TOK_NONE);
+  Node *fn = node_funcdecl(&name, NULL, node_block(), TOK_KW_UNIT, false);
   ASSERT_KIND(fn, NODE_FUNCDECL);
   cr_assert_null(fn->as.funcDecl.params);
-  cr_assert_eq(fn->as.funcDecl.returnType, TOK_NONE);
+  cr_assert_eq(fn->dataType, TYPE_UNIT);
   node_free(fn);
 }
 
-Test(funcdef, name_is_copied) {
+Test(funcdecl, return_type_keywords) {
   Token name = make_tok(TOK_ID, "f");
-  Node *fn = node_funcdecl(&name, NULL, node_block(), TOK_NONE);
+  const struct {
+    TokenType tok;
+    DataType type;
+  } cases[] = {{TOK_KW_INT, TYPE_INT},
+               {TOK_KW_DOUBLE, TYPE_DOUBLE},
+               {TOK_KW_STRING, TYPE_STRING},
+               {TOK_KW_UNIT, TYPE_UNIT}};
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    Node *fn = node_funcdecl(&name, NULL, node_block(), cases[i].tok, false);
+    cr_assert_not_null(fn);
+    cr_assert_eq(fn->dataType, cases[i].type, "case %zu: expected %d, got %d",
+                 i, cases[i].type, fn->dataType);
+    node_free(fn);
+  }
+}
+
+Test(funcdecl, missing_return_type_is_unknown) {
+  Token name = make_tok(TOK_ID, "f");
+  Node *fn = node_funcdecl(&name, NULL, node_block(), TOK_ID, false);
+  cr_assert_eq(fn->dataType, TYPE_UNKNOWN);
+  node_free(fn);
+}
+
+Test(funcdecl, main_flag) {
+  Token name = make_tok(TOK_ID, "run");
+  Node *fn = node_funcdecl(&name, NULL, node_block(), TOK_KW_UNIT, true);
+  cr_assert(fn->as.funcDecl.isMain);
+  node_free(fn);
+}
+
+Test(funcdecl, name_is_copied) {
+  Token name = make_tok(TOK_ID, "f");
+  Node *fn = node_funcdecl(&name, NULL, node_block(), TOK_KW_UNIT, false);
   cr_assert_neq(fn->as.funcDecl.id->as.ident.name, name.lexeme);
   node_free(fn);
 }
@@ -612,7 +719,8 @@ Test(funccall, with_args) {
   Node *args = NULL;
   args = node_list_append(args, int_node(1));
   args = node_list_append(args, id_node("a"));
-  args = node_list_append(args, node_binary(TOK_PLUS, id_node("b"), int_node(2)));
+  args =
+      node_list_append(args, node_binary(OP_PLUS, id_node("b"), int_node(2)));
 
   Node *call = node_funccall(&f, args);
   cr_assert_eq(call->as.funcCall.args, args);
@@ -651,23 +759,24 @@ Test(program, small_program) {
   Node *prog = node_block();
 
   Token a = make_tok(TOK_ID, "a");
-  node_add_to_block(prog, node_decl(TOK_KW_VAR, &a, TOK_NONE, int_node(1)));
+  node_add_to_block(prog, node_decl(&a, int_node(1), true));
 
   Node *loopBody = node_block();
-  node_add_to_block(loopBody,
-                    node_assign(id_node("a"), node_binary(TOK_PLUS, id_node("a"),
-                                                          int_node(1))));
-  node_add_to_block(prog,
-                    node_while(node_binary(TOK_LT, id_node("a"), int_node(10)),
-                               loopBody));
+  node_add_to_block(
+      loopBody,
+      node_assign(id_node("a"),
+                  node_binary(OP_PLUS, id_node("a"), int_node(1))));
+  node_add_to_block(
+      prog,
+      node_while(node_binary(OP_LT, id_node("a"), int_node(10)), loopBody));
 
   Node *thenB = node_block();
   node_add_to_block(thenB, node_assign(id_node("a"), int_node(0)));
   Node *elseB = node_block();
   node_add_to_block(elseB, node_assign(id_node("a"), int_node(1)));
-  node_add_to_block(prog,
-                    node_if(node_binary(TOK_EQ, id_node("a"), int_node(10)),
-                            thenB, elseB));
+  node_add_to_block(
+      prog, node_if(node_binary(OP_EQ, id_node("a"), int_node(10)), thenB,
+                    elseB));
 
   Node *s = prog->as.blockStatement.first;
   cr_assert_eq(list_length(s), 3);
