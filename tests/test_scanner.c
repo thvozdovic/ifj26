@@ -601,9 +601,12 @@ Test(parens, line_comment_inside) {
   EXPECT_TOKENS("f(a, // c\n  b)", ID("f"), T(TOK_LPAREN), ID("a"),
                 T(TOK_COMMA), ID("b"), T(TOK_RPAREN), END);
 }
-Test(parens, multiline_block_comment_inside) {
-  EXPECT_TOKENS("f(a /* x\n y */, b)", ID("f"), T(TOK_LPAREN), ID("a"),
-                T(TOK_COMMA), ID("b"), T(TOK_RPAREN), END);
+Test(parens, multiline_block_comment_inside) { // spec: no tokens after it
+  expect_error("f(a /* x\n y */, b)", ERR_LEXICAL);
+}
+Test(parens, multiline_block_comment_ends_line_inside) {
+  EXPECT_TOKENS("f(a /* x\n y */\n  b)", ID("f"), T(TOK_LPAREN), ID("a"),
+                ID("b"), T(TOK_RPAREN), END);
 }
 Test(parens, paren_in_string_not_counted) {
   EXPECT_TOKENS("\"(\"\na", STR("("), EOL, ID("a"), END);

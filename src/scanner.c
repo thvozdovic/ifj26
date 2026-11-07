@@ -63,6 +63,9 @@ void scanner_init(Scanner *scanner, FILE *input) {
   scanner->indentTop = 0;
   scanner->pendingDedents = 0;
   scanner->pendingIndent = false;
+  scanner->inContinuation = false;
+  scanner->lineIndentation = 0;
+  scanner->parenDepth = 0;
 
   token_init(&scanner->held);
 }
@@ -160,8 +163,8 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
   bool sawNewLine = false;
   int indent = 0;
   bool sawTab = false;
-  bool counting = scanner->atLineStart; // whether to still count spaces
-
+  // whether to count whitespace
+  bool counting = scanner->atLineStart || scanner->inContinuation;
   token_init(tok);
 
   while (true) {
@@ -782,11 +785,37 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       return err;
 
     if (tok->type == TOK_EOL) {
+      if (scanner->parenDepth > 0) {
+        // newline inside parens is whitespace, no EOL
+        scanner->inContinuation = true;
+        continue;
+      }
       if (!scanner->atLineStart) { // first newline of a run, remember its line
         scanner->atLineStart = true;
         scanner->eolLine = tok->line;
       }
       continue; // swallow it for now
+    }
+
+    // first token of a continuation line (inside parens), must be indented
+    // deeper than the logical line it belongs to
+    if (scanner->inContinuation) {
+      scanner->inContinuation = false;
+      if (tok->type != TOK_EOF &&
+          (scanner->lineHasTab ||
+           scanner->lineIndentation <=
+               scanner->indentStack[scanner->indentTop])) {
+        token_free(tok);
+        return ERR_LEXICAL;
+      }
+    }
+
+    // track paren depth
+    if (tok->type == TOK_LPAREN) {
+      scanner->parenDepth++;
+      // cap it at 0
+    } else if (tok->type == TOK_RPAREN && scanner->parenDepth > 0) {
+      scanner->parenDepth--;
     }
 
     // a real token (or EOF)

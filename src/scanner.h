@@ -33,6 +33,8 @@ typedef struct {
   int indentTop;                     // index of the last item in indentStack
   bool pendingIndent;
   int pendingDedents;
+  int parenDepth;      // number of LPAREN currently open
+  bool inContinuation; // newline inside parens seen, no real token since
 
   // written by scanner_raw, read by scanner_next
   int lineIndentation; // count of spaces before the line's first non-blank char
