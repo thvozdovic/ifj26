@@ -78,6 +78,9 @@ void node_free(Node *node) {
     node_free(node->as.funcCall.id);
     node_free(node->as.funcCall.args);
     break;
+  case NODE_RETURN:
+    node_free(node->as.returnStatement.value);
+    break;
   default:
     break;
   }
@@ -301,4 +304,13 @@ Node *node_funccall(const Token *funcId, Node *args) {
   funcCallNode->as.funcCall.id = idNode;
   funcCallNode->as.funcCall.args = args;
   return funcCallNode;
+}
+
+Node *node_return(Node *value) {
+  Node *returnNode = node_new(NODE_RETURN);
+  if (returnNode == NULL)
+    return NULL;
+
+  returnNode->as.returnStatement.value = value;
+  return returnNode;
 }

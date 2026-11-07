@@ -23,7 +23,8 @@ typedef enum {
   NODE_BINARY,
   NODE_UNARY,
   NODE_BLOCK,
-  NODE_CALL
+  NODE_CALL,
+  NODE_RETURN
 } NodeKind;
 
 typedef enum {
@@ -127,6 +128,11 @@ typedef struct Node {
       struct Node *id;
       struct Node *args;
     } funcCall;
+
+    // NODE_RETURN
+    struct {
+      struct Node *value;
+    } returnStatement;
   } as;
 } Node;
 
@@ -168,5 +174,7 @@ Node *node_unary(OpType op, Node *node);
 Node *node_block(void);
 
 Node *node_funccall(const Token *funcId, Node *args);
+
+Node *node_return(Node *value);
 
 #endif

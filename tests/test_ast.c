@@ -122,7 +122,8 @@ Test(node_new, every_kind) {
   const NodeKind kinds[] = {NODE_DECL,   NODE_FUNCDECL, NODE_IDENT,
                             NODE_PARAM,  NODE_LITERAL,  NODE_IF,
                             NODE_WHILE,  NODE_ASSIGN,   NODE_BINARY,
-                            NODE_UNARY,  NODE_BLOCK,    NODE_CALL};
+                            NODE_UNARY,  NODE_BLOCK,    NODE_CALL,
+                            NODE_RETURN};
   for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
     Node *n = node_new(kinds[i]);
     cr_assert_not_null(n, "node_new failed for kind %d", kinds[i]);
@@ -140,7 +141,8 @@ Test(node_free, empty_nodes_of_every_kind) {
   const NodeKind kinds[] = {NODE_DECL,   NODE_FUNCDECL, NODE_IDENT,
                             NODE_PARAM,  NODE_LITERAL,  NODE_IF,
                             NODE_WHILE,  NODE_ASSIGN,   NODE_BINARY,
-                            NODE_UNARY,  NODE_BLOCK,    NODE_CALL};
+                            NODE_UNARY,  NODE_BLOCK,    NODE_CALL,
+                            NODE_RETURN};
   for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
     node_free(node_new(kinds[i]));
 }
@@ -819,6 +821,132 @@ Test(funccall, nested_call) {
   ASSERT_KIND(outer->as.funcCall.args, NODE_CALL);
   assert_ident(outer->as.funcCall.args->as.funcCall.id, "g");
   node_free(outer);
+}
+
+// ---------------------------------------------------------------- return
+
+Test(return_stmt, with_value) {
+  Node *value = id_node("w");
+  Node *r = node_return(value);
+  ASSERT_KIND(r, NODE_RETURN);
+  cr_assert_eq(r->as.returnStatement.value, value);
+  assert_ident(r->as.returnStatement.value, "w");
+  node_free(r);
+}
+
+Test(return_stmt, without_value) {
+  Node *r = node_return(NULL);
+  ASSERT_KIND(r, NODE_RETURN);
+  cr_assert_null(r->as.returnStatement.value);
+  node_free(r);
+}
+
+Test(return_stmt, has_no_type_yet) {
+  Node *r = node_return(int_node(1));
+  cr_assert_eq(r->dataType, TYPE_UNKNOWN);
+  cr_assert_null(r->next);
+  node_free(r);
+}
+
+Test(return_stmt, value_is_literal) {
+  Node *r = node_return(int_node(7));
+  ASSERT_KIND(r->as.returnStatement.value, NODE_LITERAL);
+  cr_assert_eq(r->as.returnStatement.value->as.literal.value.i, 7);
+  node_free(r);
+}
+
+Test(return_stmt, value_is_expression) {
+  Node *r = node_return(node_binary(OP_PLUS, id_node("x"), id_node("z")));
+  ASSERT_KIND(r->as.returnStatement.value, NODE_BINARY);
+  node_free(r);
+}
+
+Test(return_stmt, value_is_unary) {
+  Node *r = node_return(node_unary(OP_MINUS, id_node("a")));
+  ASSERT_KIND(r->as.returnStatement.value, NODE_UNARY);
+  node_free(r);
+}
+
+Test(return_stmt, value_is_recursive_call) {
+  // def fact(n: Int): Int  ->  n * fact(n - 1)
+  Token f = make_tok(TOK_ID, "fact");
+  Node *arg = node_binary(OP_MINUS, id_node("n"), int_node(1));
+  Node *call = node_funccall(&f, arg);
+  Node *r = node_return(node_binary(OP_MUL, id_node("n"), call));
+  Node *mul = r->as.returnStatement.value;
+  ASSERT_KIND(mul, NODE_BINARY);
+  ASSERT_KIND(mul->as.binary.right, NODE_CALL);
+  assert_ident(mul->as.binary.right->as.funcCall.id, "fact");
+  node_free(r);
+}
+
+Test(return_stmt, value_is_freed) {
+  // run under valgrind: the value subtree must be released by node_free
+  Node *r = node_return(node_binary(OP_PLUS, id_node("a"), int_node(1)));
+  node_free(r);
+}
+
+Test(return_stmt, last_statement_of_function_body) {
+  // def y(x: Int, z: Int): Int = { var w = x + z; return w }
+  Token name = make_tok(TOK_ID, "y");
+  Token x = make_tok(TOK_ID, "x");
+  Token z = make_tok(TOK_ID, "z");
+  Token w = make_tok(TOK_ID, "w");
+
+  Node *params = NULL;
+  params = node_list_append(params, node_param(&x, TOK_KW_INT));
+  params = node_list_append(params, node_param(&z, TOK_KW_INT));
+
+  Node *body = node_block();
+  Node *init = node_binary(OP_PLUS, id_node("x"), id_node("z"));
+  node_add_to_block(body, node_decl(&w, init, true));
+  Node *ret = node_return(id_node("w"));
+  node_add_to_block(body, ret);
+
+  Node *fn = node_funcdecl(&name, params, body, TOK_KW_INT, false);
+  Node *last = fn->as.funcDecl.body->as.blockStatement.last;
+  cr_assert_eq(last, ret);
+  ASSERT_KIND(last, NODE_RETURN);
+  assert_ident(last->as.returnStatement.value, "w");
+  cr_assert_eq(list_length(fn->as.funcDecl.body->as.blockStatement.first), 2);
+  node_free(fn);
+}
+
+Test(return_stmt, function_without_return_ends_with_other_statement) {
+  // a unit function: the last statement is not a return
+  Token name = make_tok(TOK_ID, "f");
+  Token a = make_tok(TOK_ID, "a");
+  Node *body = node_block();
+  node_add_to_block(body, node_decl(&a, int_node(1), true));
+  Node *fn = node_funcdecl(&name, NULL, body, TOK_KW_UNIT, false);
+  Node *last = fn->as.funcDecl.body->as.blockStatement.last;
+  ASSERT_KIND(last, NODE_DECL);
+  cr_assert_eq(fn->dataType, TYPE_UNIT);
+  node_free(fn);
+}
+
+Test(return_stmt, in_both_branches_of_if) {
+  // if a < 0 then { return 0 } else { return a }
+  Node *thenB = node_block();
+  node_add_to_block(thenB, node_return(int_node(0)));
+  Node *elseB = node_block();
+  node_add_to_block(elseB, node_return(id_node("a")));
+  Node *n =
+      node_if(node_binary(OP_LT, id_node("a"), int_node(0)), thenB, elseB);
+  ASSERT_KIND(n->as.ifStatement.thenBranch->as.blockStatement.last,
+              NODE_RETURN);
+  ASSERT_KIND(n->as.ifStatement.elseBranch->as.blockStatement.last,
+              NODE_RETURN);
+  node_free(n);
+}
+
+Test(return_stmt, can_be_chained_in_a_list) {
+  Node *r1 = node_return(int_node(1));
+  Node *r2 = node_return(int_node(2));
+  Node *head = node_list_append(r1, r2);
+  cr_assert_eq(head, r1);
+  cr_assert_eq(r1->next, r2);
+  node_free(head);
 }
 
 // ---------------------------------------------------------------- whole program
