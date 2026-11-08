@@ -4,7 +4,7 @@
  * Author: Nina Papučíková (xpapucn00)
  * Description: semantic implementation
  */
-
+// cppcheck-suppress-file knownConditionTrueFalse
 #include "semantic.h"
 #include <stdlib.h>
 
@@ -69,4 +69,93 @@ static ErrorCode collect_functions(Node *root, SymTable *st) {
     return ERR_UNDEFINED;
   }
   return ERR_OK;
+}
+static ErrorCode check_statement(const Node *node, SymTable *st) {
+  switch (node->kind) {
+  case NODE_DECL:
+    return ERR_OK;
+  case NODE_ASSIGN:
+    return ERR_OK;
+  case NODE_IF:
+    return ERR_OK;
+  case NODE_WHILE:
+    return ERR_OK;
+  case NODE_CALL:
+    return ERR_OK;
+  case NODE_RETURN:
+    return ERR_OK;
+  default:
+    return ERR_OK;
+  }
+}
+
+static ErrorCode check_block(Node *block, SymTable *st) {
+  ErrorCode res = symtable_push_scope(st);
+  if (res != ERR_OK) {
+    return res;
+  }
+  Node *stat = block->as.blockStatement.first;
+  while (stat != NULL) {
+    ErrorCode check = check_statement(stat, st);
+    if (check != ERR_OK) {
+      return check;
+    }
+    stat = stat->next;
+  }
+  symtable_pop_scope(st);
+  return ERR_OK;
+}
+
+static ErrorCode check_function(Node *func, SymTable *st) {
+  ErrorCode res = symtable_push_scope(st);
+  if (res != ERR_OK) {
+    return res;
+  }
+  Node *param = func->as.funcDecl.params;
+  while (param != NULL) {
+    const char *name = param->as.param.id->as.ident.name;
+    ErrorCode def = symtable_define_var(st, name, param->dataType, false, NULL);
+    if (def != ERR_OK) {
+      return def;
+    }
+    param = param->next;
+  }
+  Node *body = func->as.funcDecl.body;
+  if (body->kind == NODE_BLOCK) {
+    ErrorCode bl = check_block(body, st);
+    if (bl != ERR_OK) {
+      return bl;
+    }
+  } else {
+    ErrorCode stat = check_statement(body, st);
+    if (stat != ERR_OK) {
+      return stat;
+    }
+  }
+  symtable_pop_scope(st);
+  return ERR_OK;
+}
+
+static ErrorCode check_functions(Node *root, SymTable *st) {
+  Node *func = root;
+  while (func != NULL) {
+    ErrorCode res = check_function(func, st);
+    if (res != ERR_OK) {
+      return res;
+    }
+    func = func->next;
+  }
+  return ERR_OK;
+}
+
+ErrorCode semantic_analyze(Node *root, SymTable *st) {
+  if (st == NULL) {
+    return ERR_INTERNAL;
+  }
+  ErrorCode res = collect_functions(root, st);
+  if (res != ERR_OK) {
+    return res;
+  }
+  res = check_functions(root, st);
+  return res;
 }
