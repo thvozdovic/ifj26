@@ -448,6 +448,16 @@ Test(comments, unterminated_after_slash) {
 Test(comments, slash_star_slash) { expect_error("/*/ x", ERR_LEXICAL); }
 Test(comments, unterminated_nested) { expect_error("/* /* x */", ERR_LEXICAL); }
 
+Test(comments, multiline_then_tab) {
+  EXPECT_TOKENS("a\n/*\n*/\t\nb", ID("a"), EOL, ID("b"), END);
+}
+Test(comments, multiline_then_line_comment) {
+  EXPECT_TOKENS("a\n/*\n*/ // c\nb", ID("a"), EOL, ID("b"), END);
+}
+Test(comments, multiline_then_slash) {
+  expect_error("/*\n*/ /\nb", ERR_LEXICAL);
+}
+
 // ---------------------------------------------------------------- strings
 
 Test(strings, simple) {
