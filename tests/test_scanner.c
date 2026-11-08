@@ -703,3 +703,82 @@ Test(parens, flag_resets) { // only the first token after the newline
   cr_assert_eq(t.type, TOK_COMMA);
   cr_assert_not(t.afterNewline);
 }
+// ---------------------------------------------------------- multiline strings
+// AI use: generated with Claude Opus 5.5, prompt: "Create multiline string
+// tests, include AI disclaimer"
+
+Test(ml_strings, simple) { EXPECT_TOKENS("\"\"\"abc\"\"\"", STR("abc"), END); }
+Test(ml_strings, empty) { EXPECT_TOKENS("\"\"\"\"\"\"", STR(""), END); }
+Test(ml_strings, spec_example) { // spec 1.1, the value of x
+  EXPECT_TOKENS("val x = \"\"\"A\n  hoj s\\nvete\n   \"\"\"", T(TOK_KW_VAL),
+                ID("x"), T(TOK_ASSIGN), STR("A\n  hoj s\\nvete\n   "), END);
+}
+Test(ml_strings, escapes_are_literal) {
+  EXPECT_TOKENS("\"\"\"\\t\\\\\\n\"\"\"", STR("\\t\\\\\\n"), END);
+}
+Test(ml_strings, comment_chars_inside) {
+  EXPECT_TOKENS("\"\"\"// x /* y\n*/\"\"\"", STR("// x /* y\n*/"), END);
+}
+Test(ml_strings, tab_inside) { // not indentation, just content
+  EXPECT_TOKENS("\"\"\"a\n\tb\"\"\"", STR("a\n\tb"), END);
+}
+Test(ml_strings, one_quote_inside) {
+  EXPECT_TOKENS("\"\"\"say \"hi\" ok\"\"\"", STR("say \"hi\" ok"), END);
+}
+Test(ml_strings, two_quotes_inside) {
+  EXPECT_TOKENS("\"\"\"a\"\"b\"\"\"", STR("a\"\"b"), END);
+}
+Test(ml_strings, quote_right_after_open) {
+  EXPECT_TOKENS("\"\"\"\"a\"\"\"", STR("\"a"), END);
+}
+Test(ml_strings, four_quotes_close) { // last three close, one is content
+  EXPECT_TOKENS("\"\"\"a\"\"\"\"", STR("a\""), END);
+}
+Test(ml_strings, five_quotes_close) {
+  EXPECT_TOKENS("\"\"\"a\"\"\"\"\"", STR("a\"\""), END);
+}
+Test(ml_strings, only_quotes) { // 7 quotes: open, one content quote, close
+  EXPECT_TOKENS("\"\"\"\"\"\"\"", STR("\""), END);
+}
+Test(ml_strings, token_after) {
+  EXPECT_TOKENS("\"\"\"a\"\"\")", STR("a"), T(TOK_RPAREN), END);
+}
+Test(ml_strings, in_call) {
+  EXPECT_TOKENS("print(\"\"\"a\nb\"\"\")", ID("print"), T(TOK_LPAREN),
+                STR("a\nb"), T(TOK_RPAREN), END);
+}
+Test(ml_strings, newline_inside_is_not_eol) {
+  EXPECT_TOKENS("x = \"\"\"a\nb\"\"\" + y\nz", ID("x"), T(TOK_ASSIGN),
+                STR("a\nb"), T(TOK_PLUS), ID("y"), EOL, ID("z"), END);
+}
+Test(ml_strings, does_not_change_indentation) {
+  // the less-indented line inside the string must not cause a DEDENT
+  EXPECT_TOKENS("a\n  b = \"\"\"x\ny\"\"\"\n  c", ID("a"), EOL, INDENT, ID("b"),
+                T(TOK_ASSIGN), STR("x\ny"), EOL, ID("c"), DEDENT, END);
+}
+Test(ml_strings, line_numbers) { // string keeps its start line, newlines count
+  const char *src = "\"\"\"a\nb\nc\"\"\" d";
+  Token str = nth_token(src, 0);
+  Token after = nth_token(src, 1);
+  int strLine = str.line, afterLine = after.line;
+  token_free(&str);
+  token_free(&after);
+  cr_assert_eq(strLine, 1);
+  cr_assert_eq(afterLine, 3);
+}
+Test(ml_strings, empty_then_other) { // "" followed by a non-quote is just ""
+  EXPECT_TOKENS("\"\"x", STR(""), ID("x"), END);
+}
+Test(ml_strings, two_empty_strings) { // "" "" with a space is not """
+  EXPECT_TOKENS("\"\" \"\"", STR(""), STR(""), END);
+}
+Test(ml_strings, unterminated) { expect_error("\"\"\"abc", ERR_LEXICAL); }
+Test(ml_strings, unterminated_one_quote) {
+  expect_error("\"\"\"abc\"", ERR_LEXICAL);
+}
+Test(ml_strings, unterminated_two_quotes) {
+  expect_error("\"\"\"abc\"\"", ERR_LEXICAL);
+}
+Test(ml_strings, unterminated_open_only) {
+  expect_error("\"\"\"", ERR_LEXICAL);
+}

@@ -43,8 +43,15 @@ typedef enum {
   ST_BLOCK_STAR,
   ST_BLOCK_SLASH,
   ST_BLOCK_END,
-  ST_STRING,
-  ST_STRING_BACKSL,
+  ST_BLOCK_END_SLASH, // slash after a block comment
+  ST_STRING,          // inside "..."
+  ST_STRING_BACKSL,   // after '\' inside "..."
+  ST_STRING_FIRSTQ,   // after the opening "
+  ST_STRING_SECONDQ,  // after ""
+  ST_ML_STRING,       // inside """..."""
+  ST_ML_Q1,           // one " seen inside """
+  ST_ML_Q2,           // two "
+  ST_ML_Q3,           // three or more "
 } ScannerState;
 
 void scanner_init(Scanner *scanner, FILE *input) {
@@ -255,7 +262,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         if (!dynstr_init(&dynstr)) {
           return ERR_INTERNAL;
         }
-        state = ST_STRING;
+        state = ST_STRING_FIRSTQ;
         break;
       default: {
         if (!dynstr_init(&dynstr)) {
@@ -652,6 +659,13 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       if (c == '\n') {
         return emit(tok, TOK_EOL);
       }
+      if (c == '/') {
+        state = ST_BLOCK_END_SLASH;
+        break;
+      }
+      if (c == '\t') {
+        break; // keep state, whitespace is allowed
+      }
       if (c == EOF) {
         unget_char(scanner, c);
         return emit(tok, TOK_EOL);
@@ -682,6 +696,15 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       }
       }
       break;
+    }
+    case ST_BLOCK_END_SLASH: {
+      if (c == '/') {
+        state = ST_LINE; // line comm
+        break;
+      }
+      // it's a /, so it has to be error, since only
+      // whitespace is allowed after a block comment
+      FAIL(ERR_LEXICAL);
     }
     case ST_STRING: {
       switch (c) {
@@ -740,6 +763,72 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       }
       }
       break;
+    }
+    case ST_STRING_FIRSTQ: {
+      if (c == '"') {
+        state = ST_STRING_SECONDQ;
+        break;
+      }
+      // not a second quote: a normal string
+      unget_char(scanner, c);
+      state = ST_STRING;
+      break;
+    }
+    case ST_STRING_SECONDQ: {
+      if (c == '"') {
+        state = ST_ML_STRING;
+        break;
+      }
+      // just "", empty string
+      unget_char(scanner, c);
+      tok->lexeme = dynstr.data;
+      return emit(tok, TOK_STRING_LIT);
+    }
+    case ST_ML_STRING: {
+      if (c == EOF)
+        FAIL(ERR_LEXICAL);
+      if (c == '"') {
+        state = ST_ML_Q1;
+        break;
+      }
+      APPEND(c);
+      break;
+    }
+    case ST_ML_Q1: {
+      if (c == EOF)
+        FAIL(ERR_LEXICAL);
+      if (c == '"') {
+        state = ST_ML_Q2;
+        break;
+      }
+      APPEND('"');
+      APPEND(c);
+      state = ST_ML_STRING;
+      break;
+    }
+    case ST_ML_Q2: {
+      if (c == EOF)
+        FAIL(ERR_LEXICAL);
+      if (c == '"') {
+        state = ST_ML_Q3;
+        break;
+      }
+      APPEND('"');
+      APPEND('"');
+      APPEND(c);
+      state = ST_ML_STRING;
+      break;
+    }
+    case ST_ML_Q3: {
+      if (c == '"') {
+        APPEND('"'); // run longer than 3, the "oldest" quote is content
+        break;
+      }
+      // the last three quotes closed the string, c (even EOF) belongs to the
+      // next token
+      unget_char(scanner, c);
+      tok->lexeme = dynstr.data;
+      return emit(tok, TOK_STRING_LIT);
     }
     default:
       FAIL(ERR_INTERNAL);
