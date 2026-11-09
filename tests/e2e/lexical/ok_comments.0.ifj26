@@ -1,0 +1,14 @@
+// comment before the prolog
+/* block comment before the prolog */
+import ifj26.*
+
+/* nested /* block */ comment
+   spanning lines */
+
+@main def main(): Unit =
+  val x = 1 /* inline */ + 2
+  // comment-only line inside a block
+  /*
+    multi-line comment inside a block
+  */	// followed by a tab and a line comment
+  print(x)

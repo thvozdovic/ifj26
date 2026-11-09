@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../src/error.h"
 #include "../src/scanner.h"
 #include "../src/token.h"
 
@@ -44,6 +45,7 @@ typedef struct {
 
 /** Scans @p src and checks that it produces exactly the tokens in @p exp. */
 static void expect_tokens(const char *src, const Expected *exp, size_t count) {
+  errorQuiet = true;
   FILE *f = fmemopen((void *)src, strlen(src), "r");
   cr_assert_not_null(f);
   Scanner s;
@@ -108,6 +110,7 @@ static void expect_double(const char *src, double value) {
 
 /** Scans @p src until the scanner fails and checks it failed with @p code. */
 static void expect_error(const char *src, ErrorCode code) {
+  errorQuiet = true;
   FILE *f = fmemopen((void *)src, strlen(src), "r");
   cr_assert_not_null(f);
   Scanner s;

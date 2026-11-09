@@ -1,0 +1,6 @@
+import ifj26.*
+
+@main def main(): Unit =
+  print("escapes: \\ \" \n \r \t")
+  print("")
+  print("// not a comment /* either */")
