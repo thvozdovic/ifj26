@@ -138,19 +138,37 @@ static int64_t parse_int(const char *lexeme) {
 
 static double parse_double(const char *lexeme) { return strtod(lexeme, NULL); }
 
-// Appends c to the lexeme buffer; on allocation failure frees it and aborts the
-// token. AI: "Turn these two lines into a macro"
+// prints "'$'" for printable characters, hex code format for the rest
+static const char *describe_char(int c) {
+  static char buf[16];
+  if (isprint(c))
+    snprintf(buf, sizeof buf, "'%c'", c);
+  else
+    snprintf(buf, sizeof buf, "0x%02X", (unsigned)c);
+  return buf;
+}
+
+// AI generated macros: Claude Opus 5.5, prompt: "adjust scanner.c macros to use
+// error.c"
+#define FAIL(code, ...)                                                        \
+  do {                                                                         \
+    error_report((code), tok->line, __VA_ARGS__);                              \
+    dynstr_free(&dynstr);                                                      \
+    return (code);                                                             \
+  } while (0)
+
+// Appends or fails with error
 #define APPEND(c)                                                              \
   do {                                                                         \
     if (!dynstr_append_char(&dynstr, (char)(c)))                               \
-      FAIL(ERR_INTERNAL);                                                      \
+      FAIL(ERR_INTERNAL, "memory allocation failed internally");               \
   } while (0)
 
-// Frees dynstr and returns the code
-#define FAIL(code)                                                             \
+// Initializes dynstr or fails with error
+#define START_LEXEME()                                                         \
   do {                                                                         \
-    dynstr_free(&dynstr);                                                      \
-    return (code);                                                             \
+    if (!dynstr_init(&dynstr))                                                 \
+      FAIL(ERR_INTERNAL, "out of memory");                                     \
   } while (0)
 
 /* !! Memory outside the state variable (deviations from a pure FSM) !!
@@ -220,9 +238,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         return emit(tok, TOK_STAR);
       case '@': {
         // so that it's ready to use once we hop into ST_AT_LABEL
-        if (!dynstr_init(&dynstr)) {
-          return ERR_INTERNAL;
-        }
+        START_LEXEME();
         state = ST_AT_LABEL_START;
         break;
       }
@@ -239,9 +255,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_NOT;
         break;
       case '0':
-        if (!dynstr_init(&dynstr)) {
-          return ERR_INTERNAL;
-        }
+        START_LEXEME();
         APPEND(c);
         state = ST_INT_LIT_ZERO;
         break;
@@ -249,9 +263,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_DOT;
         break;
       case '_':
-        if (!dynstr_init(&dynstr)) {
-          return ERR_INTERNAL;
-        }
+        START_LEXEME();
         APPEND(c);
         state = ST_IDENT_SEP_START;
         break;
@@ -259,15 +271,11 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_SLASH;
         break;
       case '"':
-        if (!dynstr_init(&dynstr)) {
-          return ERR_INTERNAL;
-        }
+        START_LEXEME();
         state = ST_STRING_FIRSTQ;
         break;
       default: {
-        if (!dynstr_init(&dynstr)) {
-          return ERR_INTERNAL;
-        }
+        START_LEXEME();
         APPEND(c);
         if (isdigit(c)) {
           // [1-9]
@@ -278,7 +286,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
           state = ST_IDENT;
           break;
         }
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "unexpected character %s", describe_char(c));
       }
       }
       break;
@@ -300,7 +308,8 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_AT_LABEL;
         break;
       } else {
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL,
+             "'@' must be directly followed by an identifier, e.g. @main");
       }
       break;
     }
@@ -332,7 +341,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         return emit(tok, TOK_NE);
       }
       unget_char(scanner, c);
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "unexpected '!', did you mean '!=' ?");
     }
     case ST_IDENT: {
       if (isalnum(c) || c == '_') {
@@ -357,7 +366,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         break;
       }
       unget_char(scanner, c);
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "'_' is not a valid identifier");
     }
     case ST_INT_LIT: {
       if (isdigit(c)) {
@@ -373,7 +382,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         APPEND(c);
         state = ST_DEC_START;
       } else if (isalpha(c)) {
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "invalid character in number literal");
       } else {
         unget_char(scanner, c);
         tok->intVal = parse_int(dynstr.data);
@@ -407,7 +416,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         break;
       }
       if (isalpha(c)) { // invalid char
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "invalid character in number literal");
       }
       dynstr_free(&dynstr);
       unget_char(scanner, c);
@@ -437,7 +446,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         break;
       }
       // ended without becoming a double; int with a leading zero
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "integer cannot start with '0'");
     }
     case ST_ZERO_LEAD_SEP: {
       if (c == '_')
@@ -447,7 +456,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_ZERO_LEAD;
         break;
       }
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "'_' in a number must be between digits");
     }
     case ST_INT_LIT_SEP: {
       if (c == '_')
@@ -458,7 +467,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         break;
       }
       // something else follows the underscore/s
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "'_' in a number must be between digits");
     }
     case ST_DOT: {
       if (isdigit(c)) {
@@ -479,7 +488,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_DEC;
         break;
       }
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "expected a digit after '.'");
     }
     case ST_DEC: {
       if (isdigit(c)) {
@@ -500,7 +509,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         break;
       }
       if (isalpha(c)) {
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "invalid character in number literal");
       }
       unget_char(scanner, c);
       tok->dblVal = parse_double(dynstr.data);
@@ -515,7 +524,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_DEC;
         break;
       }
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "invalid character in a number literal");
     }
     case ST_EXP: {
       if (c == '+' || c == '-') {
@@ -528,7 +537,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_EXP_VAL;
         break;
       }
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "expected a digit in the exponent");
     }
     case ST_EXP_SIGN: {
       if (isdigit(c)) {
@@ -536,7 +545,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_EXP_VAL;
         break;
       }
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "expected a digit in the exponent");
     }
     case ST_EXP_VAL: {
       if (isdigit(c)) {
@@ -552,7 +561,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         break;
       }
       if (isalpha(c)) {
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "invalid character in number literal");
       }
       unget_char(scanner, c);
       tok->dblVal = parse_double(dynstr.data);
@@ -567,11 +576,11 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_EXP_VAL;
         break;
       }
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL, "'_' in a number must be between digits");
     }
     case ST_DOUBLE_SUFFIX: {
       if (isalnum(c) || c == '_') {
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "invalid character after the 'd' suffix");
       }
       unget_char(scanner, c);
       tok->dblVal = parse_double(dynstr.data);
@@ -620,8 +629,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         break;
       }
       if (c == EOF) {
-        // unterminated comment
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "unterminated block comment");
       }
       break;
     }
@@ -648,7 +656,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         break;
       }
       if (c == EOF) {
-        FAIL(ERR_LEXICAL); // unterminated block
+        FAIL(ERR_LEXICAL, "unterminated block comment");
       }
       state = ST_BLOCK;
       break;
@@ -670,7 +678,8 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         unget_char(scanner, c);
         return emit(tok, TOK_EOL);
       }
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL,
+           "only whitespace or a comment may follow a multi-line comment");
     }
     case ST_BLOCK_SLASH: {
       switch (c) {
@@ -688,7 +697,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         break;
       }
       case EOF: {
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "unterminated block comment");
       }
       default: {
         state = ST_BLOCK;
@@ -704,7 +713,8 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       }
       // it's a /, so it has to be error, since only
       // whitespace is allowed after a block comment
-      FAIL(ERR_LEXICAL);
+      FAIL(ERR_LEXICAL,
+           "only whitespace or a comment may follow a multi-line comment");
     }
     case ST_STRING: {
       switch (c) {
@@ -718,10 +728,10 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       }
       case '\n': {
         // a real newline, not allowed
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "newline in string literal (use \\n or \"\"\")");
       }
       case EOF: {
-        FAIL(ERR_LEXICAL); // unterminated
+        FAIL(ERR_LEXICAL, "unterminated string");
       }
       default: {
         // stay
@@ -758,8 +768,11 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_STRING;
         break;
       }
+      case EOF: {
+        FAIL(ERR_LEXICAL, "unterminated string");
+      }
       default: {
-        FAIL(ERR_LEXICAL); // invalid escape
+        FAIL(ERR_LEXICAL, "unknown escape sequence '\\%c'", c);
       }
       }
       break;
@@ -786,7 +799,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
     }
     case ST_ML_STRING: {
       if (c == EOF)
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "unterminated string");
       if (c == '"') {
         state = ST_ML_Q1;
         break;
@@ -796,7 +809,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
     }
     case ST_ML_Q1: {
       if (c == EOF)
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "unterminated string");
       if (c == '"') {
         state = ST_ML_Q2;
         break;
@@ -808,7 +821,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
     }
     case ST_ML_Q2: {
       if (c == EOF)
-        FAIL(ERR_LEXICAL);
+        FAIL(ERR_LEXICAL, "unterminated string");
       if (c == '"') {
         state = ST_ML_Q3;
         break;
@@ -831,12 +844,13 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       return emit(tok, TOK_STRING_LIT);
     }
     default:
-      FAIL(ERR_INTERNAL);
+      FAIL(ERR_INTERNAL, "scanner reached an unknown state");
     }
   }
 }
 #undef APPEND
 #undef FAIL
+#undef START_LEXEME
 
 ErrorCode scanner_next(Scanner *scanner, Token *tok) {
   token_init(tok);
@@ -890,10 +904,15 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
     // deeper than the logical line it belongs to
     if (scanner->inContinuation) {
       scanner->inContinuation = false;
+      if (tok->type != TOK_EOF && scanner->lineHasTab) {
+        error_report(ERR_LEXICAL, tok->line, "tab used for indentation");
+      }
       if (tok->type != TOK_EOF &&
-          (scanner->lineHasTab ||
-           scanner->lineIndentation <=
-               scanner->indentStack[scanner->indentTop])) {
+          scanner->lineIndentation <=
+              scanner->indentStack[scanner->indentTop]) {
+        error_report(
+            ERR_LEXICAL, tok->line,
+            "line inside parentheses must be indented more than its statement");
         token_free(tok);
         return ERR_LEXICAL;
       }
@@ -922,6 +941,7 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       // first real token of a line, check indentation
       // first, a line cannot begin with a leading tab
       if (scanner->lineHasTab) {
+        error_report(ERR_LEXICAL, tok->line, "tab used for indentation");
         token_free(tok);
         return ERR_LEXICAL;
       }
@@ -930,8 +950,9 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
       if (cur > top) {
         // deeper than before, new block
         if (scanner->indentTop + 1 >= INDENT_STACK_MAX) {
+          error_report(ERR_LEXICAL, tok->line, "too many nested blocks");
           token_free(tok);
-          return ERR_LEXICAL; // nesting too deep
+          return ERR_LEXICAL;
         }
         scanner->indentTop++;
         scanner->indentStack[scanner->indentTop] = cur; // store the indent
@@ -944,6 +965,8 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
           scanner->pendingDedents++; // and mark as pending dedent to be emitted
         }
         if (scanner->indentStack[scanner->indentTop] != cur) {
+          error_report(ERR_LEXICAL, tok->line,
+                       "dedent does not match any outer indentation level");
           token_free(tok);
           return ERR_LEXICAL; // dedent to a level that was never opened
         }
