@@ -1,0 +1,4 @@
+import ifj26.*
+/* outer /* inner */ still open
+@main def main(): Unit =
+  ()

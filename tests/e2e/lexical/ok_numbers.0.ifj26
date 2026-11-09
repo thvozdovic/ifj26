@@ -1,0 +1,12 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val a = 0
+  val b = 1_000_000
+  val c = 3.14
+  val d = .5
+  val e = 1e10
+  val f = 2.5E-3d
+  val g = 007.5
+  val h = 1_0.0_1e+1_0D
+  print(a)
