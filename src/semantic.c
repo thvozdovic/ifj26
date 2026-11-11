@@ -115,13 +115,35 @@ static ErrorCode check_decl(Node *decl, SymTable *st) {
   res = symtable_define_var(st, name, varType, decl->as.decl.isMutable, NULL);
   return res;
 }
+static ErrorCode check_assign(Node *node, SymTable *st) {
+  Node *rightSide = node->as.assign.value;
+  ErrorCode res = check_expr(rightSide, st);
+  if (res != ERR_OK) {
+    return res;
+  }
+  const char *name = node->as.assign.id->as.ident.name;
+  Symbol *sym = symtable_lookup_var(st, name);
+  if (sym == NULL) {
+    return ERR_UNDEFINED;
+  }
+  if (sym->isMutable == false) {
+    return ERR_IMMUTABLE;
+  }
+  DataType varType = sym->type;
+  DataType rightSideType = rightSide->dataType;
+  if (varType != rightSideType &&
+      !(varType == TYPE_DOUBLE && rightSideType == TYPE_INT)) {
+    return ERR_TYPE;
+  }
+  return ERR_OK;
+}
 
 static ErrorCode check_statement(Node *node, SymTable *st) {
   switch (node->kind) {
   case NODE_DECL:
     return check_decl(node, st);
   case NODE_ASSIGN:
-    return ERR_OK;
+    return check_assign(node, st);
   case NODE_IF:
     return ERR_OK;
   case NODE_WHILE:
