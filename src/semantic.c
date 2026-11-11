@@ -70,10 +70,56 @@ static ErrorCode collect_functions(Node *root, SymTable *st) {
   }
   return ERR_OK;
 }
-static ErrorCode check_statement(const Node *node, SymTable *st) {
+
+static ErrorCode check_expr(Node *expr, SymTable *st) {
+  switch (expr->kind) {
+  case NODE_LITERAL:
+    return ERR_OK;
+
+  case NODE_IDENT: {
+    Symbol *sym = symtable_lookup_var(st, expr->as.ident.name);
+    if (sym == NULL) {
+      return ERR_UNDEFINED;
+    }
+    expr->dataType = sym->type;
+    return ERR_OK;
+  }
+
+  default:
+    return ERR_OK;
+  }
+}
+
+static ErrorCode check_decl(Node *decl, SymTable *st) {
+  Node *init = decl->as.decl.init;
+  ErrorCode res = check_expr(init, st);
+  if (res != ERR_OK) {
+    return res;
+  }
+
+  DataType varType = decl->dataType;
+  if (varType == TYPE_UNKNOWN) {
+    varType = init->dataType;
+    if (varType == TYPE_UNKNOWN || varType == TYPE_BOOL) {
+      return ERR_TYPE;
+    }
+  } else {
+    DataType rightSideType = init->dataType;
+    if (varType != rightSideType &&
+        !(varType == TYPE_DOUBLE && rightSideType == TYPE_INT)) {
+      return ERR_TYPE;
+    }
+  }
+  const char *name = decl->as.decl.id->as.ident.name;
+  decl->dataType = varType;
+  res = symtable_define_var(st, name, varType, decl->as.decl.isMutable, NULL);
+  return res;
+}
+
+static ErrorCode check_statement(Node *node, SymTable *st) {
   switch (node->kind) {
   case NODE_DECL:
-    return ERR_OK;
+    return check_decl(node, st);
   case NODE_ASSIGN:
     return ERR_OK;
   case NODE_IF:
