@@ -2,12 +2,13 @@
  * Project: IFJ26 to IFJcode26 Compiler
  * File: token.h
  * Author: Tomáš Hvozdovič (xhvozdt00)
- * Description: Declarations of types related to tokens
+ * Description: Token-related declarations
  */
 
 #ifndef TOKEN_H
 #define TOKEN_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum {
@@ -80,13 +81,26 @@ const char *token_name(TokenType type);
 
 typedef struct {
   TokenType type;
-  char *lexeme;    // TOK_ID, TOK_STRING_LIT; NULL otherwise
-  int64_t int_val; // TOK_INT_LIT
-  double dbl_val;  // TOK_DOUBLE_LIT
-  int line;        // for errors
+  char *lexeme;   // TOK_ID, TOK_STRING_LIT; NULL otherwise
+  int64_t intVal; // TOK_INT_LIT
+  double dblVal;  // TOK_DOUBLE_LIT
+  int line;       // for errors
+
+  /*
+   * True if a newline inside parentheses came right before this token,
+   * the parser uses it to allow a trailing comma only before a ')' on a new
+   *line
+   */
+  bool afterNewline;
 } Token;
 
 void token_init(Token *token);
+
+/**
+ * Frees the token's lexeme. The token owns it, copy it (str_copy) if you
+ * need the text after freeing the token.
+ */
+void token_free(Token *token);
 
 typedef struct {
   const char *word;

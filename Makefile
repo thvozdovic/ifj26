@@ -1,9 +1,10 @@
-# IFJ26 -> IFJcode26 compiler
-# Authors: Tomáš Hvozdovič (xhvozdt00)
+# Project: IFJ26 to IFJcode26 Compiler
+# File: Makefile
+# Author: Tomáš Hvozdovič (xhvozdt00)
 
 CC = gcc
 CFLAGS = -std=c11 -Wall -Wextra -pedantic
-.PHONY: format clean test lint
+.PHONY: format clean test lint e2e
 
 ifj26: $(wildcard src/*.c src/*.h)
 	$(CC) $(CFLAGS) src/*.c -o ifj26 -g
@@ -23,3 +24,6 @@ test:
 
 lint:
 	cppcheck --std=c11 --enable=warning,style,performance,portability --error-exitcode=1 --inline-suppr --quiet src/
+
+e2e: ifj26
+	./tests/e2e/run.sh
