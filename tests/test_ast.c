@@ -30,7 +30,7 @@ static Token make_tok(TokenType type, const char *lexeme) {
 /** Builds an int literal node with the given value. */
 static Node *int_node(long long value) {
   Token t = make_tok(TOK_INT_LIT, NULL);
-  t.int_val = value;
+  t.intVal = value;
   Node *n = node_literal(&t);
   cr_assert_not_null(n);
   return n;
@@ -221,7 +221,7 @@ Test(literal, int_zero_and_large) {
 
 Test(literal, double_value) {
   Token t = make_tok(TOK_DOUBLE_LIT, NULL);
-  t.dbl_val = 3.5;
+  t.dblVal = 3.5;
   Node *n = node_literal(&t);
   ASSERT_KIND(n, NODE_LITERAL);
   cr_assert_eq(n->dataType, TYPE_DOUBLE);
@@ -260,7 +260,7 @@ Test(literal, non_literal_token_stays_unknown) {
 
 Test(literal, add_value_token_ignores_other_kinds) {
   Token t = make_tok(TOK_INT_LIT, NULL);
-  t.int_val = 1;
+  t.intVal = 1;
   Node *n = node_new(NODE_IDENT);
   node_add_value_token(n, &t); // must not crash or write anything
   cr_assert_null(n->as.ident.name);

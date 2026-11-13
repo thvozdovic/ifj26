@@ -127,10 +127,10 @@ void node_add_value_token(Node *node, const Token *token) {
 
   switch (token->type) {
   case TOK_INT_LIT:
-    node->as.literal.value.i = token->int_val;
+    node->as.literal.value.i = token->intVal;
     break;
   case TOK_DOUBLE_LIT:
-    node->as.literal.value.d = token->dbl_val;
+    node->as.literal.value.d = token->dblVal;
     break;
   case TOK_STRING_LIT:
     node->as.literal.value.s = str_copy(token->lexeme);
