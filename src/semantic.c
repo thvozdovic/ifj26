@@ -7,6 +7,9 @@
 // cppcheck-suppress-file knownConditionTrueFalse
 #include "semantic.h"
 #include <stdlib.h>
+static ErrorCode check_expr(Node *expr, SymTable *st);
+static ErrorCode check_block(Node *block, SymTable *st);
+static ErrorCode check_statement(Node *node, SymTable *st);
 
 static ErrorCode collect_functions(Node *root, SymTable *st) {
   int mainCnt = 0;
@@ -71,6 +74,114 @@ static ErrorCode collect_functions(Node *root, SymTable *st) {
   return ERR_OK;
 }
 
+static bool types_compatible(DataType target, DataType source) {
+  if (target == source || (target == TYPE_DOUBLE && source == TYPE_INT)) {
+    return true;
+  }
+  return false;
+}
+static bool is_numeric(DataType t) {
+  if (t == TYPE_INT || t == TYPE_DOUBLE) {
+    return true;
+  }
+  return false;
+}
+static DataType binary_result(OpType op, DataType left, DataType right) {
+  switch (op) {
+  case OP_PLUS:
+    // obe String -> TYPE_STRING
+    if (left == TYPE_STRING && right == TYPE_STRING) {
+      return TYPE_STRING;
+    }
+    // niektora strana nie je cislo -> TYPE_UNKNOWN
+    if (!is_numeric(left) || !is_numeric(right)) {
+      return TYPE_UNKNOWN;
+    }
+    // obe Int -> TYPE_INT
+    if (left == TYPE_INT && right == TYPE_INT) {
+      return TYPE_INT;
+    }
+    // inak -> TYPE_DOUBLE
+    return TYPE_DOUBLE;
+
+  case OP_MINUS:
+  case OP_MUL:
+  case OP_DIV:
+    // niektora strana nie je cislo -> TYPE_UNKNOWN
+    if (!is_numeric(left) || !is_numeric(right)) {
+      return TYPE_UNKNOWN;
+    }
+    // obe Int -> TYPE_INT
+    if (left == TYPE_INT && right == TYPE_INT) {
+      return TYPE_INT;
+    }
+    // inak -> TYPE_DOUBLE
+    return TYPE_DOUBLE;
+  case OP_LT:
+  case OP_GT:
+  case OP_LE:
+  case OP_GE:
+    if (is_numeric(left) && is_numeric(right)) {
+      return TYPE_BOOL;
+    }
+    if (left == TYPE_STRING && right == TYPE_STRING) {
+      return TYPE_BOOL;
+    }
+    return TYPE_UNKNOWN;
+  case OP_EQ:
+  case OP_NE:
+    if (left == TYPE_BOOL || left == TYPE_UNKNOWN || right == TYPE_BOOL ||
+        right == TYPE_UNKNOWN) {
+      return TYPE_UNKNOWN;
+    }
+    if (is_numeric(left) && is_numeric(right)) {
+      return TYPE_BOOL;
+    }
+    if (left == right) {
+      return TYPE_BOOL;
+    }
+    return TYPE_UNKNOWN;
+  default:
+    return TYPE_UNKNOWN;
+  }
+}
+
+static ErrorCode check_if(Node *node, SymTable *st) {
+  ErrorCode res = check_expr(node->as.ifStatement.cond, st);
+  if (res != ERR_OK) {
+    return res;
+  }
+  if (node->as.ifStatement.cond->dataType != TYPE_BOOL) {
+    return ERR_TYPE;
+  }
+  res = check_block(node->as.ifStatement.thenBranch, st);
+  if (res != ERR_OK) {
+    return res;
+  }
+  if (node->as.ifStatement.elseBranch != NULL) {
+    res = check_block(node->as.ifStatement.elseBranch, st);
+    if (res != ERR_OK) {
+      return res;
+    }
+  }
+  return ERR_OK;
+}
+
+static ErrorCode check_while(Node *node, SymTable *st) {
+  ErrorCode res = check_expr(node->as.whileStatement.cond, st);
+  if (res != ERR_OK) {
+    return res;
+  }
+  if (node->as.whileStatement.cond->dataType != TYPE_BOOL) {
+    return ERR_TYPE;
+  }
+  res = check_block(node->as.whileStatement.body, st);
+  if (res != ERR_OK) {
+    return res;
+  }
+  return ERR_OK;
+}
+
 static ErrorCode check_expr(Node *expr, SymTable *st) {
   switch (expr->kind) {
   case NODE_LITERAL:
@@ -82,6 +193,36 @@ static ErrorCode check_expr(Node *expr, SymTable *st) {
       return ERR_UNDEFINED;
     }
     expr->dataType = sym->type;
+    return ERR_OK;
+  }
+  case NODE_BINARY: {
+    ErrorCode res = check_expr(expr->as.binary.left, st);
+    if (res != ERR_OK) {
+      return res;
+    }
+    res = check_expr(expr->as.binary.right, st);
+    if (res != ERR_OK) {
+      return res;
+    }
+    DataType leftType = expr->as.binary.left->dataType;
+    DataType rightType = expr->as.binary.right->dataType;
+    DataType binaryRes = binary_result(expr->as.binary.op, leftType, rightType);
+    if (binaryRes == TYPE_UNKNOWN) {
+      return ERR_TYPE;
+    }
+    expr->dataType = binaryRes;
+    return ERR_OK;
+  }
+  case NODE_UNARY: {
+    ErrorCode res = check_expr(expr->as.unary.expression, st);
+    if (res != ERR_OK) {
+      return res;
+    }
+    DataType type = expr->as.unary.expression->dataType;
+    if (!is_numeric(type)) {
+      return ERR_TYPE;
+    }
+    expr->dataType = type;
     return ERR_OK;
   }
 
@@ -105,8 +246,7 @@ static ErrorCode check_decl(Node *decl, SymTable *st) {
     }
   } else {
     DataType rightSideType = init->dataType;
-    if (varType != rightSideType &&
-        !(varType == TYPE_DOUBLE && rightSideType == TYPE_INT)) {
+    if (!types_compatible(varType, rightSideType)) {
       return ERR_TYPE;
     }
   }
@@ -115,6 +255,7 @@ static ErrorCode check_decl(Node *decl, SymTable *st) {
   res = symtable_define_var(st, name, varType, decl->as.decl.isMutable, NULL);
   return res;
 }
+
 static ErrorCode check_assign(Node *node, SymTable *st) {
   Node *rightSide = node->as.assign.value;
   ErrorCode res = check_expr(rightSide, st);
@@ -131,8 +272,7 @@ static ErrorCode check_assign(Node *node, SymTable *st) {
   }
   DataType varType = sym->type;
   DataType rightSideType = rightSide->dataType;
-  if (varType != rightSideType &&
-      !(varType == TYPE_DOUBLE && rightSideType == TYPE_INT)) {
+  if (!types_compatible(varType, rightSideType)) {
     return ERR_TYPE;
   }
   return ERR_OK;
@@ -145,9 +285,9 @@ static ErrorCode check_statement(Node *node, SymTable *st) {
   case NODE_ASSIGN:
     return check_assign(node, st);
   case NODE_IF:
-    return ERR_OK;
+    return check_if(node, st);
   case NODE_WHILE:
-    return ERR_OK;
+    return check_while(node, st);
   case NODE_CALL:
     return ERR_OK;
   case NODE_RETURN:
