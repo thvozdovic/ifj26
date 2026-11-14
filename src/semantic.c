@@ -182,6 +182,36 @@ static ErrorCode check_while(Node *node, SymTable *st) {
   return ERR_OK;
 }
 
+static ErrorCode check_call(Node *node, SymTable *st) {
+  const char *name = node->as.funcCall.id->as.ident.name;
+  Symbol *sym = symtable_lookup_func(st, name);
+  if (sym == NULL) {
+    return ERR_UNDEFINED;
+  }
+  int n = 0;
+  Node *arg = node->as.funcCall.args;
+  while (arg != NULL) {
+    if (n >= sym->paramCount) {
+      return ERR_CALL;
+    }
+    ErrorCode res = check_expr(arg, st);
+    if (res != ERR_OK) {
+      return res;
+    }
+    DataType expected = sym->paramTypes[n];
+    if (expected != TYPE_ANY && !types_compatible(expected, arg->dataType)) {
+      return ERR_CALL;
+    }
+    n++;
+    arg = arg->next;
+  }
+  if (n != sym->paramCount) {
+    return ERR_CALL;
+  }
+  node->dataType = sym->returnType;
+  return ERR_OK;
+}
+
 static ErrorCode check_expr(Node *expr, SymTable *st) {
   switch (expr->kind) {
   case NODE_LITERAL:
@@ -225,6 +255,8 @@ static ErrorCode check_expr(Node *expr, SymTable *st) {
     expr->dataType = type;
     return ERR_OK;
   }
+  case NODE_CALL:
+    return check_call(expr, st);
 
   default:
     return ERR_OK;
@@ -289,7 +321,7 @@ static ErrorCode check_statement(Node *node, SymTable *st) {
   case NODE_WHILE:
     return check_while(node, st);
   case NODE_CALL:
-    return ERR_OK;
+    return check_call(node, st);
   case NODE_RETURN:
     return ERR_OK;
   default:
