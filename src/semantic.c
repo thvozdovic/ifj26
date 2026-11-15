@@ -10,6 +10,7 @@
 static ErrorCode check_expr(Node *expr, SymTable *st);
 static ErrorCode check_block(Node *block, SymTable *st);
 static ErrorCode check_statement(Node *node, SymTable *st);
+static Symbol *currentFunc = NULL;
 
 static ErrorCode collect_functions(Node *root, SymTable *st) {
   int mainCnt = 0;
@@ -212,6 +213,56 @@ static ErrorCode check_call(Node *node, SymTable *st) {
   return ERR_OK;
 }
 
+static ErrorCode check_return(Node *node, SymTable *st) {
+  Node *value = node->as.returnStatement.value;
+
+  if (value == NULL) {
+    if (!currentFunc->hasExplicitReturn ||
+        currentFunc->returnType != TYPE_UNIT) {
+      return ERR_SEMANTIC_OTHER;
+    }
+    return ERR_OK;
+  }
+
+  if (!currentFunc->hasExplicitReturn) {
+    return ERR_TYPE;
+  }
+  ErrorCode res = check_expr(value, st);
+  if (res != ERR_OK) {
+    return res;
+  }
+  if (currentFunc->returnType == TYPE_UNIT) {
+    return ERR_OK;
+  }
+  if (!types_compatible(currentFunc->returnType, value->dataType)) {
+    return ERR_TYPE;
+  }
+  return ERR_OK;
+}
+
+static DataType body_result_type(Node *body) {
+  if (body->kind != NODE_BLOCK) {
+    return body->dataType;
+  }
+  Node *last = body->as.blockStatement.last;
+  switch (last->kind) {
+  case NODE_DECL:
+  case NODE_ASSIGN:
+  case NODE_WHILE: {
+    return TYPE_UNIT;
+  }
+  case NODE_RETURN: {
+    return currentFunc->returnType;
+  }
+  case NODE_IF: {
+    return TYPE_UNIT;
+  }
+  default: {
+    return last->dataType;
+  }
+  }
+}
+
 static ErrorCode check_expr(Node *expr, SymTable *st) {
   switch (expr->kind) {
   case NODE_LITERAL:
@@ -307,6 +358,7 @@ static ErrorCode check_assign(Node *node, SymTable *st) {
   if (!types_compatible(varType, rightSideType)) {
     return ERR_TYPE;
   }
+  node->as.assign.id->dataType = sym->type;
   return ERR_OK;
 }
 
@@ -323,9 +375,9 @@ static ErrorCode check_statement(Node *node, SymTable *st) {
   case NODE_CALL:
     return check_call(node, st);
   case NODE_RETURN:
-    return ERR_OK;
+    return check_return(node, st);
   default:
-    return ERR_OK;
+    return check_expr(node, st);
   }
 }
 
@@ -347,6 +399,12 @@ static ErrorCode check_block(Node *block, SymTable *st) {
 }
 
 static ErrorCode check_function(Node *func, SymTable *st) {
+  Symbol *function =
+      symtable_lookup_func(st, func->as.funcDecl.id->as.ident.name);
+  if (function == NULL) {
+    return ERR_INTERNAL;
+  }
+  currentFunc = function;
   ErrorCode res = symtable_push_scope(st);
   if (res != ERR_OK) {
     return res;
@@ -372,6 +430,20 @@ static ErrorCode check_function(Node *func, SymTable *st) {
       return stat;
     }
   }
+  DataType resBody = body_result_type(body);
+  if (currentFunc->hasExplicitReturn) {
+    if (currentFunc->returnType != TYPE_UNIT &&
+        !types_compatible(currentFunc->returnType, resBody)) {
+      return ERR_TYPE;
+    }
+  } else {
+    if (resBody == TYPE_UNKNOWN || resBody == TYPE_BOOL) {
+      return ERR_TYPE;
+    }
+    currentFunc->returnType = resBody;
+    func->dataType = resBody;
+  }
+  currentFunc = NULL;
   symtable_pop_scope(st);
   return ERR_OK;
 }

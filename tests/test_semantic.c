@@ -54,12 +54,13 @@ static Node *make_param(const char *name, DataType type) {
   n->as.param.id = make_ident(name);
   return n;
 }
-/** Creates a body block containing a single `()` statement. */
-static Node *make_unit_body(void) {
+/** Creates a body block with a single literal of the given type
+ *  (`()` for Unit), so the body result matches the return type. */
+static Node *make_body(DataType type) {
   Node *lit = node_new(NODE_LITERAL);
   cr_assert_not_null(lit);
   lit->next = NULL;
-  lit->dataType = TYPE_UNIT;
+  lit->dataType = type;
 
   Node *block = node_block();
   cr_assert_not_null(block);
@@ -81,7 +82,8 @@ static Node *make_func(const char *name, bool isMain, DataType returnType,
   n->as.funcDecl.isMain = isMain;
   n->as.funcDecl.id = make_ident(name);
   n->as.funcDecl.params = params;
-  n->as.funcDecl.body = make_unit_body();
+  DataType bodyType = (returnType == TYPE_UNKNOWN) ? TYPE_UNIT : returnType;
+  n->as.funcDecl.body = make_body(bodyType);
   return n;
 }
 
