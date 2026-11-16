@@ -7,10 +7,14 @@
 // cppcheck-suppress-file knownConditionTrueFalse
 #include "semantic.h"
 #include <stdlib.h>
+#include <string.h>
 static ErrorCode check_expr(Node *expr, SymTable *st);
 static ErrorCode check_block(Node *block, SymTable *st);
 static ErrorCode check_statement(Node *node, SymTable *st);
+static ErrorCode check_function(Node *func, SymTable *st);
 static Symbol *currentFunc = NULL;
+static Node *programRoot = NULL;
+static Node *find_func_node(const char *name);
 
 static ErrorCode collect_functions(Node *root, SymTable *st) {
   int mainCnt = 0;
@@ -209,6 +213,30 @@ static ErrorCode check_call(Node *node, SymTable *st) {
   if (n != sym->paramCount) {
     return ERR_CALL;
   }
+
+  if (!sym->hasExplicitReturn && sym->checkState != 2) {
+    if (sym->checkState == 1) {
+      return ERR_TYPE;
+    }
+    Node *callee = find_func_node(name);
+    if (callee == NULL) {
+      return ERR_INTERNAL;
+    }
+    Symbol *savedFunc = currentFunc;
+    Scope *savedTop = st->top;
+    st->top = NULL;
+    ErrorCode res = check_function(callee, st);
+    while (st->top != NULL) {
+      symtable_pop_scope(st);
+    }
+
+    st->top = savedTop;
+    currentFunc = savedFunc;
+
+    if (res != ERR_OK) {
+      return res;
+    }
+  }
   node->dataType = sym->returnType;
   return ERR_OK;
 }
@@ -261,6 +289,18 @@ static DataType body_result_type(Node *body) {
     return last->dataType;
   }
   }
+}
+
+static Node *find_func_node(const char *name) {
+  Node *func = programRoot;
+  while (func != NULL) {
+    const char *funcName = func->as.funcDecl.id->as.ident.name;
+    if (strcmp(funcName, name) == 0) {
+      return func;
+    }
+    func = func->next;
+  }
+  return NULL;
 }
 
 static ErrorCode check_expr(Node *expr, SymTable *st) {
@@ -404,6 +444,10 @@ static ErrorCode check_function(Node *func, SymTable *st) {
   if (function == NULL) {
     return ERR_INTERNAL;
   }
+  if (function->checkState == 2) {
+    return ERR_OK;
+  }
+  function->checkState = 1;
   currentFunc = function;
   ErrorCode res = symtable_push_scope(st);
   if (res != ERR_OK) {
@@ -443,6 +487,7 @@ static ErrorCode check_function(Node *func, SymTable *st) {
     currentFunc->returnType = resBody;
     func->dataType = resBody;
   }
+  function->checkState = 2;
   currentFunc = NULL;
   symtable_pop_scope(st);
   return ERR_OK;
@@ -468,6 +513,7 @@ ErrorCode semantic_analyze(Node *root, SymTable *st) {
   if (res != ERR_OK) {
     return res;
   }
+  programRoot = root;
   res = check_functions(root, st);
   return res;
 }

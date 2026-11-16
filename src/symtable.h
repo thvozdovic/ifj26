@@ -26,6 +26,7 @@ typedef struct {
 
   // functions
   int paramCount;
+  int checkState;
   DataType *paramTypes;
   DataType returnType;
   bool hasExplicitReturn;
