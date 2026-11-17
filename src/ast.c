@@ -6,6 +6,7 @@
  */
 
 #include "ast.h"
+#include "error.h"
 #include "token.h"
 #include <stdlib.h>
 #include <string.h>
@@ -117,6 +118,26 @@ void node_add_name_token(Node *node, const Token *token) {
   default:
     break;
   }
+}
+
+ErrorCode node_add_id(Node *node, const int *id) {
+  if (node == NULL || id == NULL)
+    return ERR_INTERNAL;
+  if (node->kind == NODE_IDENT) {
+    node->as.ident.id = *id;
+    return ERR_OK;
+  }
+  return ERR_INTERNAL;
+}
+
+ErrorCode node_get_id(const Node *node, int *id) {
+  if (node == NULL || id == NULL)
+    return ERR_INTERNAL;
+  if (node->kind == NODE_IDENT) {
+    *id = node->as.ident.id;
+    return ERR_OK;
+  }
+  return ERR_INTERNAL;
 }
 
 void node_add_value_token(Node *node, const Token *token) {

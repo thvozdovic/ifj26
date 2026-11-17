@@ -7,6 +7,7 @@
 
 #ifndef AST_H
 #define AST_H
+#include "error.h"
 #include "stdbool.h"
 #include "token.h"
 #include "types.h"
@@ -67,6 +68,7 @@ typedef struct Node {
     // NODE_IDENT
     struct {
       char *name;
+      int id; // semantics usage
     } ident;
 
     // NODE_PARAM
@@ -147,6 +149,10 @@ void node_add_name_token(Node *node, const Token *token);
 void node_add_value_token(Node *node, const Token *token);
 
 void node_add_to_block(Node *block, Node *node);
+
+ErrorCode node_add_id(Node *node, const int *id);
+
+ErrorCode node_get_id(const Node *node, int *id);
 
 Node *node_list_append(Node *head, Node *node);
 
