@@ -16,22 +16,17 @@ static ErrorCode check_statement(Node *node, SymTable *st);
 static ErrorCode check_function(Node *func, SymTable *st);
 static Node *find_func_node(const char *name);
 
-/* Symbol of the function whose body is currently being checked
- * (used by return checks), NULL outside of a function. */
+// function that is being checked right now (for return)
 static Symbol *currentFunc = NULL;
 
-/* First function of the program, used to find a function node by name. */
+// first function of the program (for find_func_node)
 static Node *programRoot = NULL;
 
-/* First pass: registers all user functions in the symbol table, so they can
- * be called before their definition. Also checks the @main function.
+/* First pass: adds all functions to the symbol table and checks @main.
  *
- * @param root first function of the program (functions are linked by next)
- * @param st   symbol table (built-in functions are already registered)
- * @return ERR_OK, ERR_REDEFINITION (duplicate function or more @main),
- *         ERR_UNDEFINED (no @main), ERR_CALL (@main with parameters),
- *         ERR_TYPE (@main with a return type other than Unit)
- *         or ERR_INTERNAL
+ * @param root first function of the program
+ * @param st   symbol table
+ * @return ERR_OK or error code (3, 4, 5, 6, 99)
  */
 static ErrorCode collect_functions(Node *root, SymTable *st) {
   int mainCnt = 0;
@@ -62,10 +57,10 @@ static ErrorCode collect_functions(Node *root, SymTable *st) {
         idx++;
       }
     }
-    // return type and whether it was given in the header
+    // return type
     DataType returnType = func->dataType;
     bool hasExplicitReturn = func->dataType != TYPE_UNKNOWN;
-    // register the function (symtable copies paramTypes) and free the array
+    // register function
     ErrorCode res =
         symtable_define_func(st, name, paramCount, paramTypes, returnType,
                              hasExplicitReturn, func->as.funcDecl.isMain, NULL);
@@ -89,20 +84,18 @@ static ErrorCode collect_functions(Node *root, SymTable *st) {
 
     func = func->next;
   }
-  // no @main in the whole program
+  // no @main
   if (mainCnt == 0) {
     return ERR_UNDEFINED;
   }
   return ERR_OK;
 }
 
-/* Checks if a value of type source can be stored where type target is
- * expected (variable, parameter, return value).
+/* Checks if source type can be stored into target type.
  *
  * @param target expected type
  * @param source type of the value
- * @return true if the types are the same or target is Double and source is
- *         Int (the only implicit conversion), false otherwise
+ * @return true if same types or Int to Double, false otherwise
  */
 static bool types_compatible(DataType target, DataType source) {
   if (target == source || (target == TYPE_DOUBLE && source == TYPE_INT)) {
@@ -123,22 +116,17 @@ static bool is_numeric(DataType t) {
   return false;
 }
 
-/* Returns the result type of a binary operator applied to operands of the
- * given types.
+/* Returns result type of a binary operator.
  *
- * @param op    binary operator (+, -, *, /, <, >, <=, >=, ==, !=)
- * @param left  type of the left operand
- * @param right type of the right operand
- * @return + - * / : Int if both are Int, Double if at least one is Double,
- *                   String for String + String
- *         < > <= >= : Bool for two numbers or two Strings
- *         == !=     : Bool for two numbers or two values of the same type
- *         TYPE_UNKNOWN if the operator cannot be used with these types
+ * @param op    operator (+, -, *, /, <, >, <=, >=, ==, !=)
+ * @param left  type of left operand
+ * @param right type of right operand
+ * @return result type, TYPE_UNKNOWN if the types are wrong
  */
 static DataType binary_result(OpType op, DataType left, DataType right) {
   switch (op) {
   case OP_PLUS:
-    // both String -> concatenation
+    // both String -> String
     if (left == TYPE_STRING && right == TYPE_STRING) {
       return TYPE_STRING;
     }
@@ -150,7 +138,7 @@ static DataType binary_result(OpType op, DataType left, DataType right) {
     if (left == TYPE_INT && right == TYPE_INT) {
       return TYPE_INT;
     }
-    // at least one Double -> Double
+    // else -> Double
     return TYPE_DOUBLE;
 
   case OP_MINUS:
@@ -160,18 +148,18 @@ static DataType binary_result(OpType op, DataType left, DataType right) {
     if (!is_numeric(left) || !is_numeric(right)) {
       return TYPE_UNKNOWN;
     }
-    // both Int -> Int (division is integer division)
+    // both Int -> Int
     if (left == TYPE_INT && right == TYPE_INT) {
       return TYPE_INT;
     }
-    // at least one Double -> Double
+    // else -> Double
     return TYPE_DOUBLE;
 
   case OP_LT:
   case OP_GT:
   case OP_LE:
   case OP_GE:
-    // two numbers or two Strings (lexicographic comparison)
+    // two numbers or two Strings
     if (is_numeric(left) && is_numeric(right)) {
       return TYPE_BOOL;
     }
@@ -182,12 +170,12 @@ static DataType binary_result(OpType op, DataType left, DataType right) {
 
   case OP_EQ:
   case OP_NE:
-    // Bool cannot be compared without BOOLTHEN, unknown types never match
+    // Bool and unknown types cannot be compared
     if (left == TYPE_BOOL || left == TYPE_UNKNOWN || right == TYPE_BOOL ||
         right == TYPE_UNKNOWN) {
       return TYPE_UNKNOWN;
     }
-    // two numbers or two values of the same type
+    // two numbers or same types -> Bool
     if (is_numeric(left) && is_numeric(right)) {
       return TYPE_BOOL;
     }
@@ -201,13 +189,11 @@ static DataType binary_result(OpType op, DataType left, DataType right) {
   }
 }
 
-/* Checks an if statement: the condition must be Bool, both branches are
- * checked as blocks with their own scope.
+/* Checks if statement: condition must be Bool, then checks both branches.
  *
  * @param node if statement
  * @param st   symbol table
- * @return ERR_OK, ERR_TYPE (condition is not Bool) or an error from the
- *         condition or branches
+ * @return ERR_OK or error code
  */
 static ErrorCode check_if(Node *node, SymTable *st) {
   ErrorCode res = check_expr(node->as.ifStatement.cond, st);
@@ -221,7 +207,7 @@ static ErrorCode check_if(Node *node, SymTable *st) {
   if (res != ERR_OK) {
     return res;
   }
-  // else is optional with BOOLTHEN
+  // else can be missing (BOOLTHEN)
   if (node->as.ifStatement.elseBranch != NULL) {
     res = check_block(node->as.ifStatement.elseBranch, st);
     if (res != ERR_OK) {
@@ -231,13 +217,11 @@ static ErrorCode check_if(Node *node, SymTable *st) {
   return ERR_OK;
 }
 
-/* Checks a while loop: the condition must be Bool, the body is checked as a
- * block with its own scope.
+/* Checks while loop: condition must be Bool, then checks the body.
  *
  * @param node while statement
  * @param st   symbol table
- * @return ERR_OK, ERR_TYPE (condition is not Bool) or an error from the
- *         condition or body
+ * @return ERR_OK or error code
  */
 static ErrorCode check_while(Node *node, SymTable *st) {
   ErrorCode res = check_expr(node->as.whileStatement.cond, st);
@@ -254,22 +238,18 @@ static ErrorCode check_while(Node *node, SymTable *st) {
   return ERR_OK;
 }
 
-/* Checks a function call: the called function must exist and the arguments
- * must match its parameters. Writes the return type of the function into
- * the call node.
+/* Checks function call: function must exist, arguments must match
+ * parameters. Writes return type of the function into the node.
  *
- * AI-GENERATED (Claude Opus 5.5): the part checking a function that has no
- * explicit return type and was not checked yet.
+ * AI-GENERATED (Claude Opus 5.5): the part that checks a called function
+ * without explicit return type.
  * Prompt (translated from Slovak): "Write the whole check_call function for
  * me, including checking a called function that has no explicit return type
  * and has not been checked yet (step 4b)."
  *
  * @param node function call
  * @param st   symbol table
- * @return ERR_OK, ERR_UNDEFINED (function does not exist),
- *         ERR_CALL (wrong number or type of arguments),
- *         ERR_TYPE (recursion without an explicit return type),
- *         ERR_INTERNAL or an error from the arguments
+ * @return ERR_OK or error code (3, 5, 6, 99)
  */
 static ErrorCode check_call(Node *node, SymTable *st) {
   const char *name = node->as.funcCall.id->as.ident.name;
@@ -277,7 +257,7 @@ static ErrorCode check_call(Node *node, SymTable *st) {
   if (sym == NULL) {
     return ERR_UNDEFINED;
   }
-  // arguments: count and types
+  // check arguments
   int n = 0;
   Node *arg = node->as.funcCall.args;
   while (arg != NULL) {
@@ -288,7 +268,7 @@ static ErrorCode check_call(Node *node, SymTable *st) {
     if (res != ERR_OK) {
       return res;
     }
-    // Any (print, toStr) accepts every type
+
     DataType expected = sym->paramTypes[n];
     if (expected != TYPE_ANY && !types_compatible(expected, arg->dataType)) {
       return ERR_CALL;
@@ -300,27 +280,26 @@ static ErrorCode check_call(Node *node, SymTable *st) {
     return ERR_CALL; // too few arguments
   }
 
-  // function without an explicit return type that was not checked yet:
-  // check it now, so its return type is known
+  // function without return type that was not checked yet -> check it now
   if (!sym->hasExplicitReturn && sym->checkState != 2) {
     if (sym->checkState == 1) {
-      return ERR_TYPE; // recursion without an explicit return type
+      return ERR_TYPE; // recursion without return type
     }
     Node *callee = find_func_node(name);
     if (callee == NULL) {
       return ERR_INTERNAL;
     }
-    // save the state of the calling function
+    // save the state of the current function
     Symbol *savedFunc = currentFunc;
     Scope *savedTop = st->top;
-    // the called function must not see local variables of the caller
+    // called function must not see our variables
     st->top = NULL;
     ErrorCode res = check_function(callee, st);
-    // on error the called function may have left its scopes open
+    // remove scopes left after an error
     while (st->top != NULL) {
       symtable_pop_scope(st);
     }
-    // restore the state of the calling function
+    // restore the state of the current function
     st->top = savedTop;
     currentFunc = savedFunc;
 
@@ -332,16 +311,11 @@ static ErrorCode check_call(Node *node, SymTable *st) {
   return ERR_OK;
 }
 
-/* Checks a return statement in the current function. A return without a
- * value is allowed only in a function with explicit return type Unit.
- * A return with a value needs an explicit return type and a compatible
- * value (in a Unit function the value is discarded).
+/* Checks return statement in the current function.
  *
  * @param node return statement
  * @param st   symbol table
- * @return ERR_OK, ERR_SEMANTIC_OTHER (return without a value not allowed),
- *         ERR_TYPE (no explicit return type or incompatible value)
- *         or an error from the value
+ * @return ERR_OK or error code (6, 10)
  */
 static ErrorCode check_return(Node *node, SymTable *st) {
   Node *value = node->as.returnStatement.value;
@@ -372,10 +346,10 @@ static ErrorCode check_return(Node *node, SymTable *st) {
   return ERR_OK;
 }
 
-/* Returns the last statement of a branch: the last statement of a block,
- * or the branch itself if it is a single statement.
+/* Returns last statement of a block, or the node itself if it is not a
+ * block.
  *
- * @param branch block or single statement
+ * @param branch block or statement
  * @return last statement
  */
 static Node *last_statement(Node *branch) {
@@ -385,11 +359,10 @@ static Node *last_statement(Node *branch) {
   return branch;
 }
 
-/* Checks if a branch ends with return. If it ends with another if, both of
- * its branches must end with return (checked recursively).
+/* Checks if branch ends with return (for nested if both branches).
  *
- * @param branch block, single statement or NULL (missing else)
- * @return true if every path ends with return, false otherwise
+ * @param branch block, statement or NULL (no else)
+ * @return true if it ends with return, false otherwise
  */
 static bool ends_with_return(Node *branch) {
   if (branch == NULL) {
@@ -406,15 +379,14 @@ static bool ends_with_return(Node *branch) {
   return false;
 }
 
-/* Checks if the result of a branch is Unit. If it ends with another if,
- * both of its branches must be Unit (checked recursively).
+/* Checks if result of branch is Unit (for nested if both branches).
  *
- * @param branch block, single statement or NULL (missing else)
- * @return true if the result of every path is Unit, false otherwise
+ * @param branch block, statement or NULL (no else = Unit)
+ * @return true if result is Unit, false otherwise
  */
 static bool results_unit(Node *branch) {
   if (branch == NULL) {
-    return true; // missing else behaves like a branch with ()
+    return true;
   }
   Node *last = last_statement(branch);
   switch (last->kind) {
@@ -436,13 +408,10 @@ static bool results_unit(Node *branch) {
   }
 }
 
-/* Returns the type of the result of a function body (the value of its last
- * statement). Must be called after the body was checked.
+/* Returns type of the result of function body (its last statement).
  *
- * @param body block or single expression (one-line function)
- * @return type of the result, TYPE_UNIT for declaration, assignment and
- *         while, the return type of the function if the body ends with
- *         return, TYPE_UNKNOWN for an if that is not allowed at the end
+ * @param body block or one expression
+ * @return result type, TYPE_UNKNOWN if it cannot be found
  */
 static DataType body_result_type(Node *body) {
   if (body->kind != NODE_BLOCK) {
@@ -459,8 +428,6 @@ static DataType body_result_type(Node *body) {
     return currentFunc->returnType;
   }
   case NODE_IF: {
-    // if is not an expression: allowed at the end only if all branches
-    // return, or all branches are Unit
     if (ends_with_return(last)) {
       return currentFunc->returnType;
     }
@@ -475,10 +442,10 @@ static DataType body_result_type(Node *body) {
   }
 }
 
-/* Finds the declaration node of a function by its name.
+/* Finds function node by name.
  *
- * @param name name of the function
- * @return function node, NULL if not found
+ * @param name function name
+ * @return function node or NULL
  */
 static Node *find_func_node(const char *name) {
   Node *func = programRoot;
@@ -492,18 +459,16 @@ static Node *find_func_node(const char *name) {
   return NULL;
 }
 
-/* Checks an expression and writes its type into expr->dataType
- * (recursively for operands).
+/* Checks expression and writes its type into the node.
  *
- * @param expr expression (literal, variable, operator or function call)
+ * @param expr expression
  * @param st   symbol table
- * @return ERR_OK, ERR_UNDEFINED (undefined variable or function),
- *         ERR_TYPE (operator used with wrong types) or an error from a call
+ * @return ERR_OK or error code (3, 6)
  */
 static ErrorCode check_expr(Node *expr, SymTable *st) {
   switch (expr->kind) {
   case NODE_LITERAL:
-    // type was already set by the parser
+    // type is set by parser
     return ERR_OK;
 
   case NODE_IDENT: {
@@ -512,11 +477,11 @@ static ErrorCode check_expr(Node *expr, SymTable *st) {
       return ERR_UNDEFINED;
     }
     expr->dataType = sym->type;
-    expr->as.ident.id = sym->id; // for unique names in codegen
+    expr->as.ident.id = sym->id; // id for codegen
     return ERR_OK;
   }
   case NODE_BINARY: {
-    // operands are evaluated from left to right
+    // left side first, then right side
     ErrorCode res = check_expr(expr->as.binary.left, st);
     if (res != ERR_OK) {
       return res;
@@ -535,7 +500,6 @@ static ErrorCode check_expr(Node *expr, SymTable *st) {
     return ERR_OK;
   }
   case NODE_UNARY: {
-    // unary minus: only for numbers, keeps the type
     ErrorCode res = check_expr(expr->as.unary.expression, st);
     if (res != ERR_OK) {
       return res;
@@ -555,18 +519,15 @@ static ErrorCode check_expr(Node *expr, SymTable *st) {
   }
 }
 
-/* Checks a variable declaration (val/var): checks the initial value, infers
- * the type if it is not given or checks compatibility with the given type,
- * then defines the variable in the current scope.
+/* Checks variable declaration (val/var) and adds the variable to the
+ * current scope.
  *
  * @param decl declaration
  * @param st   symbol table
- * @return ERR_OK, ERR_TYPE (type cannot be inferred or is incompatible),
- *         ERR_REDEFINITION (variable already defined in this block)
- *         or an error from the initial value
+ * @return ERR_OK or error code (3, 4, 6)
  */
 static ErrorCode check_decl(Node *decl, SymTable *st) {
-  // the initial value is checked before the new variable exists
+  // check value first (variable does not exist yet)
   Node *init = decl->as.decl.init;
   ErrorCode res = check_expr(init, st);
   if (res != ERR_OK) {
@@ -575,13 +536,13 @@ static ErrorCode check_decl(Node *decl, SymTable *st) {
 
   DataType varType = decl->dataType;
   if (varType == TYPE_UNKNOWN) {
-    // type not given -> inferred from the initial value
+    // no type -> take type of the value
     varType = init->dataType;
     if (varType == TYPE_UNKNOWN || varType == TYPE_BOOL) {
       return ERR_TYPE;
     }
   } else {
-    // type given -> initial value must be compatible
+    // type given -> value must match
     DataType rightSideType = init->dataType;
     if (!types_compatible(varType, rightSideType)) {
       return ERR_TYPE;
@@ -594,18 +555,15 @@ static ErrorCode check_decl(Node *decl, SymTable *st) {
   if (res != ERR_OK) {
     return res;
   }
-  decl->as.decl.id->as.ident.id = sym->id; // for unique names in codegen
+  decl->as.decl.id->as.ident.id = sym->id; // id for codegen
   return ERR_OK;
 }
 
-/* Checks an assignment: the variable must exist, be mutable (var) and the
- * value must be compatible with its type.
+/* Checks assignment: variable must exist, be var and value must match.
  *
  * @param node assignment
  * @param st   symbol table
- * @return ERR_OK, ERR_UNDEFINED (variable does not exist),
- *         ERR_IMMUTABLE (val or parameter), ERR_TYPE (incompatible value)
- *         or an error from the value
+ * @return ERR_OK or error code (3, 6, 7)
  */
 static ErrorCode check_assign(Node *node, SymTable *st) {
   Node *rightSide = node->as.assign.value;
@@ -626,18 +584,17 @@ static ErrorCode check_assign(Node *node, SymTable *st) {
   if (!types_compatible(varType, rightSideType)) {
     return ERR_TYPE;
   }
-  // type and id of the variable for codegen (e.g. INT2FLOAT, unique name)
+  // type and id for codegen
   node->as.assign.id->dataType = sym->type;
   node->as.assign.id->as.ident.id = sym->id;
   return ERR_OK;
 }
 
-/* Checks one statement according to its kind. Anything that is not a
- * statement is checked as an expression.
+/* Checks one statement by its kind (other nodes are expressions).
  *
  * @param node statement
  * @param st   symbol table
- * @return ERR_OK or an error from the statement
+ * @return ERR_OK or error code
  */
 static ErrorCode check_statement(Node *node, SymTable *st) {
   switch (node->kind) {
@@ -662,7 +619,7 @@ static ErrorCode check_statement(Node *node, SymTable *st) {
  *
  * @param block block
  * @param st    symbol table
- * @return ERR_OK, ERR_INTERNAL or an error from a statement
+ * @return ERR_OK or error code
  */
 static ErrorCode check_block(Node *block, SymTable *st) {
   ErrorCode res = symtable_push_scope(st);
@@ -681,15 +638,12 @@ static ErrorCode check_block(Node *block, SymTable *st) {
   return ERR_OK;
 }
 
-/* Checks one function: defines its parameters (immutable) in a new scope,
- * checks its body and its result. If the return type is not given, it is
- * inferred from the body. A function is checked only once.
+/* Checks one function: parameters, body and return type.
+ * If return type is not given, it is taken from the body.
  *
- * @param func function declaration
+ * @param func function
  * @param st   symbol table
- * @return ERR_OK, ERR_REDEFINITION (duplicate parameter),
- *         ERR_TYPE (result does not match or cannot be inferred),
- *         ERR_INTERNAL or an error from the body
+ * @return ERR_OK or error code
  */
 static ErrorCode check_function(Node *func, SymTable *st) {
   Symbol *function =
@@ -697,7 +651,7 @@ static ErrorCode check_function(Node *func, SymTable *st) {
   if (function == NULL) {
     return ERR_INTERNAL;
   }
-  // checkState: 0 = not checked, 1 = being checked, 2 = done
+  // 0 = not checked, 1 = checking now, 2 = done
   if (function->checkState == 2) {
     return ERR_OK;
   }
@@ -707,7 +661,7 @@ static ErrorCode check_function(Node *func, SymTable *st) {
   if (res != ERR_OK) {
     return res;
   }
-  // parameters behave like immutable local variables
+  // parameters are val variables
   Node *param = func->as.funcDecl.params;
   while (param != NULL) {
     const char *name = param->as.param.id->as.ident.name;
@@ -719,7 +673,7 @@ static ErrorCode check_function(Node *func, SymTable *st) {
     param->as.param.id->as.ident.id = sym->id;
     param = param->next;
   }
-  // body is a block or a single expression (one-line function)
+  // body is a block or expression
   Node *body = func->as.funcDecl.body;
   if (body->kind == NODE_BLOCK) {
     ErrorCode bl = check_block(body, st);
@@ -732,16 +686,15 @@ static ErrorCode check_function(Node *func, SymTable *st) {
       return stat;
     }
   }
-  // result of the body vs. return type
+  // compare result of body with return type
   DataType resBody = body_result_type(body);
   if (currentFunc->hasExplicitReturn) {
-    // in a Unit function the result is discarded
     if (currentFunc->returnType != TYPE_UNIT &&
         !types_compatible(currentFunc->returnType, resBody)) {
       return ERR_TYPE;
     }
   } else {
-    // return type not given -> inferred from the body
+    // no return type -> take it from the body
     if (resBody == TYPE_UNKNOWN || resBody == TYPE_BOOL) {
       return ERR_TYPE;
     }
@@ -754,11 +707,11 @@ static ErrorCode check_function(Node *func, SymTable *st) {
   return ERR_OK;
 }
 
-/* Second pass: checks the bodies of all functions.
+/* Second pass: checks all functions.
  *
  * @param root first function of the program
  * @param st   symbol table
- * @return ERR_OK or the first error found
+ * @return ERR_OK or first error code
  */
 static ErrorCode check_functions(Node *root, SymTable *st) {
   Node *func = root;
@@ -772,7 +725,7 @@ static ErrorCode check_functions(Node *root, SymTable *st) {
   return ERR_OK;
 }
 
-/* Runs the semantic analysis of the whole program (see semantic.h). */
+/* Semantic analysis of the whole program (see semantic.h). */
 ErrorCode semantic_analyze(Node *root, SymTable *st) {
   if (st == NULL) {
     return ERR_INTERNAL;
