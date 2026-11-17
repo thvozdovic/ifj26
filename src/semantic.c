@@ -314,6 +314,7 @@ static ErrorCode check_expr(Node *expr, SymTable *st) {
       return ERR_UNDEFINED;
     }
     expr->dataType = sym->type;
+    expr->as.ident.id = sym->id;
     return ERR_OK;
   }
   case NODE_BINARY: {
@@ -375,8 +376,13 @@ static ErrorCode check_decl(Node *decl, SymTable *st) {
   }
   const char *name = decl->as.decl.id->as.ident.name;
   decl->dataType = varType;
-  res = symtable_define_var(st, name, varType, decl->as.decl.isMutable, NULL);
-  return res;
+  Symbol *sym = NULL;
+  res = symtable_define_var(st, name, varType, decl->as.decl.isMutable, &sym);
+  if (res != ERR_OK) {
+    return res;
+  }
+  decl->as.decl.id->as.ident.id = sym->id;
+  return ERR_OK;
 }
 
 static ErrorCode check_assign(Node *node, SymTable *st) {
@@ -399,6 +405,7 @@ static ErrorCode check_assign(Node *node, SymTable *st) {
     return ERR_TYPE;
   }
   node->as.assign.id->dataType = sym->type;
+  node->as.assign.id->as.ident.id = sym->id;
   return ERR_OK;
 }
 
@@ -456,10 +463,12 @@ static ErrorCode check_function(Node *func, SymTable *st) {
   Node *param = func->as.funcDecl.params;
   while (param != NULL) {
     const char *name = param->as.param.id->as.ident.name;
-    ErrorCode def = symtable_define_var(st, name, param->dataType, false, NULL);
+    Symbol *sym = NULL;
+    ErrorCode def = symtable_define_var(st, name, param->dataType, false, &sym);
     if (def != ERR_OK) {
       return def;
     }
+    param->as.param.id->as.ident.id = sym->id;
     param = param->next;
   }
   Node *body = func->as.funcDecl.body;
