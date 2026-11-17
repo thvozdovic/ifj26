@@ -3,6 +3,9 @@
  * File: semantic.c
  * Author: Nina Papučíková (xpapucn00)
  * Description: Semantic analysis of the AST
+ *
+ * AI use: Comments were written by the author; Claude Opus 5.5 corrected the
+ * English.
  */
 
 // cppcheck-suppress-file knownConditionTrueFalse
