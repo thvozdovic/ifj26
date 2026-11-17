@@ -14,11 +14,18 @@ make            # builds into ./ifj26
 make clean
 make format     # runs clang-format on all sources
 make test       # builds ./test_runner and runs all tests
+make e2e        # runs end-to-end tests on all test cases in ./tests/e2e
 ```
 
 ## Usage
 
 `./ifj26 < program.ifj26 > program.ifjcode`
+
+To print tokens from the scanner, use the `--tokens` flag, example:
+
+`./ifj26 < ./tests/e2e/lexical/at_space.1.ifj26 --tokens`
+
+TODO: remove after implementing the rest of the pipeline. The compiler currently only performs scannning.
 
 Reads ifj26 code from `stdin`, outputs exit code 0 and the compiled IFJcode26 to `stdout` if successful,
 or returns the appropriate error code.

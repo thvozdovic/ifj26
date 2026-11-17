@@ -6,6 +6,7 @@
  */
 
 #include "ast.h"
+#include "error.h"
 #include "token.h"
 #include <stdlib.h>
 #include <string.h>
@@ -119,6 +120,26 @@ void node_add_name_token(Node *node, const Token *token) {
   }
 }
 
+ErrorCode node_add_id(Node *node, const int *id) {
+  if (node == NULL || id == NULL)
+    return ERR_INTERNAL;
+  if (node->kind == NODE_IDENT) {
+    node->as.ident.id = *id;
+    return ERR_OK;
+  }
+  return ERR_INTERNAL;
+}
+
+ErrorCode node_get_id(const Node *node, int *id) {
+  if (node == NULL || id == NULL)
+    return ERR_INTERNAL;
+  if (node->kind == NODE_IDENT) {
+    *id = node->as.ident.id;
+    return ERR_OK;
+  }
+  return ERR_INTERNAL;
+}
+
 void node_add_value_token(Node *node, const Token *token) {
   if (node == NULL || token == NULL || node->kind != NODE_LITERAL)
     return;
@@ -127,10 +148,10 @@ void node_add_value_token(Node *node, const Token *token) {
 
   switch (token->type) {
   case TOK_INT_LIT:
-    node->as.literal.value.i = token->int_val;
+    node->as.literal.value.i = token->intVal;
     break;
   case TOK_DOUBLE_LIT:
-    node->as.literal.value.d = token->dbl_val;
+    node->as.literal.value.d = token->dblVal;
     break;
   case TOK_STRING_LIT:
     node->as.literal.value.s = str_copy(token->lexeme);
