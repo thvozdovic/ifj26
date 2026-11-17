@@ -40,7 +40,7 @@ static ErrorCode collect_functions(Node *root, SymTable *st) {
     const char *name = func->as.funcDecl.id->as.ident.name;
     // count parameters
     int paramCount = 0;
-    Node *param = func->as.funcDecl.params;
+    const Node *param = func->as.funcDecl.params;
     while (param != NULL) {
       paramCount++;
       param = param->next;
@@ -475,7 +475,7 @@ static ErrorCode check_expr(Node *expr, SymTable *st) {
     return ERR_OK;
 
   case NODE_IDENT: {
-    Symbol *sym = symtable_lookup_var(st, expr->as.ident.name);
+    const Symbol *sym = symtable_lookup_var(st, expr->as.ident.name);
     if (sym == NULL) {
       return ERR_UNDEFINED;
     }
@@ -575,7 +575,7 @@ static ErrorCode check_assign(Node *node, SymTable *st) {
     return res;
   }
   const char *name = node->as.assign.id->as.ident.name;
-  Symbol *sym = symtable_lookup_var(st, name);
+  const Symbol *sym = symtable_lookup_var(st, name);
   if (sym == NULL) {
     return ERR_UNDEFINED;
   }
