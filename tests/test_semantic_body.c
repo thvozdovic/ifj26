@@ -5,8 +5,8 @@
  * Description: Tests for the second semantic pass (function bodies:
  *              declarations, assignments, expressions, if/while, calls,
  *              return and return types)
- * AI use: Written mostly using Claude Opus 5.5, prompt: "make tests for
- * semantic body" (semantic.c, ast.h, symtable.h and the first-pass tests
+ * AI use: Written mostly using Claude Opus 5.5, prompt: "make tests for second
+ * part of semantic" (semantic.c, ast.h, symtable.h and the first-pass tests
  * provided as context).
  */
 
@@ -557,8 +557,6 @@ Test(semantic_call, variable_is_not_a_function) {
   expect(ERR_UNDEFINED);
 }
 
-// TODO: enable after step 4b (calling a function whose type is inferred
-// later in the file).
 Test(semantic_call, inferred_function_defined_later) {
   main_with(block(decl(false, "x", TYPE_INT, call("foo", NULL)), NULL));
   func("foo", false, TYPE_UNKNOWN, NULL, block(lit_int(), NULL));
@@ -710,6 +708,133 @@ Test(semantic_body, inferred_used_later) {
   func("f", false, TYPE_UNKNOWN, NULL, block(lit_int(), NULL));
   main_with(block(decl(false, "x", TYPE_INT, call("f", NULL)), NULL));
   expect(ERR_OK);
+}
+
+// ================================================================ if at end
+// Without CONTROL, `if` is not an expression. A function body may end with
+// `if` only if the return type is explicitly Unit, or all branches end with
+// return, or the return type is not given and all branches are Unit.
+
+TestSuite(semantic_if_end, .init = setup, .fini = teardown);
+
+/** Condition used in all tests below: 1 < 2 */
+static Node *cond(void) { return bin(OP_LT, lit_int(), lit_int()); }
+
+Test(semantic_if_end, all_branches_return) {
+  // def f(): Int = if .. then return 1 else return 2
+  func("f", false, TYPE_INT, NULL,
+       block(if_(cond(), block(ret(lit_int()), NULL),
+                 block(ret(lit_int()), NULL)),
+             NULL));
+  empty_main();
+  expect(ERR_OK);
+}
+
+Test(semantic_if_end, nested_if_all_return) {
+  // def sign(x: Int): Int =
+  //   if x < 0 then return -1
+  //   else if x == 0 then return 0 else return 1
+  func("sign", false, TYPE_INT, param("x", TYPE_INT),
+       block(if_(bin(OP_LT, id("x"), lit_int()),
+                 block(ret(neg(lit_int())), NULL),
+                 block(if_(bin(OP_EQ, id("x"), lit_int()),
+                           block(ret(lit_int()), NULL),
+                           block(ret(lit_int()), NULL)),
+                       NULL)),
+             NULL));
+  empty_main();
+  expect(ERR_OK);
+}
+
+Test(semantic_if_end, one_branch_without_return) {
+  // then ends with return, else ends with an expression
+  func("f", false, TYPE_INT, NULL,
+       block(if_(cond(), block(ret(lit_int()), NULL), block(lit_int(), NULL)),
+             NULL));
+  empty_main();
+  expect(ERR_TYPE);
+}
+
+Test(semantic_if_end, nested_branch_without_return) {
+  // the inner if has one branch without return
+  func("f", false, TYPE_INT, NULL,
+       block(if_(cond(), block(ret(lit_int()), NULL),
+                 block(if_(cond(), block(ret(lit_int()), NULL),
+                           block(call("print", lit_int(), NULL), NULL)),
+                       NULL)),
+             NULL));
+  empty_main();
+  expect(ERR_TYPE);
+}
+
+Test(semantic_if_end, branch_values_are_not_a_result) {
+  // def f(): Int = if .. then 1 else 2   (needs CONTROL, error in base)
+  func(
+      "f", false, TYPE_INT, NULL,
+      block(if_(cond(), block(lit_int(), NULL), block(lit_int(), NULL)), NULL));
+  empty_main();
+  expect(ERR_TYPE);
+}
+
+Test(semantic_if_end, explicit_unit_anything) {
+  // def f(): Unit = if .. then 1 else "abc"   (result is discarded)
+  func("f", false, TYPE_UNIT, NULL,
+       block(if_(cond(), block(lit_int(), NULL), block(lit_string(), NULL)),
+             NULL));
+  empty_main();
+  expect(ERR_OK);
+}
+
+Test(semantic_if_end, inferred_unit) {
+  // def f() = if .. then print(1) else print("a")   -> Unit
+  Node *f = func("f", false, TYPE_UNKNOWN, NULL,
+                 block(if_(cond(), block(call("print", lit_int(), NULL), NULL),
+                           block(call("print", lit_string(), NULL), NULL)),
+                       NULL));
+  empty_main();
+  expect(ERR_OK);
+  cr_assert_eq(f->dataType, TYPE_UNIT, "inferred type must be Unit");
+}
+
+Test(semantic_if_end, inferred_unit_with_decl_and_while) {
+  // branches end with a declaration and with a while loop -> Unit
+  Node *f =
+      func("f", false, TYPE_UNKNOWN, NULL,
+           block(if_(cond(), block(VAL("a", lit_int()), NULL),
+                     block(while_(cond(), block(lit_unit(), NULL)), NULL)),
+                 NULL));
+  empty_main();
+  expect(ERR_OK);
+  cr_assert_eq(f->dataType, TYPE_UNIT);
+}
+
+Test(semantic_if_end, inferred_mixed_branches) {
+  // one branch is Unit, the other Int -> cannot infer
+  func("f", false, TYPE_UNKNOWN, NULL,
+       block(if_(cond(), block(call("print", lit_int(), NULL), NULL),
+                 block(lit_int(), NULL)),
+             NULL));
+  empty_main();
+  expect(ERR_TYPE);
+}
+
+Test(semantic_if_end, missing_else_counts_as_unit) {
+  // (BOOLTHEN) def f() = if .. then print(1)   -> Unit
+  Node *f =
+      func("f", false, TYPE_UNKNOWN, NULL,
+           block(if_(cond(), block(call("print", lit_int(), NULL), NULL), NULL),
+                 NULL));
+  empty_main();
+  expect(ERR_OK);
+  cr_assert_eq(f->dataType, TYPE_UNIT);
+}
+
+Test(semantic_if_end, missing_else_is_not_return) {
+  // (BOOLTHEN) def f(): Int = if .. then return 1   -> missing branch
+  func("f", false, TYPE_INT, NULL,
+       block(if_(cond(), block(ret(lit_int()), NULL), NULL), NULL));
+  empty_main();
+  expect(ERR_TYPE);
 }
 
 // ================================================================ parameters

@@ -267,6 +267,50 @@ static ErrorCode check_return(Node *node, SymTable *st) {
   }
   return ERR_OK;
 }
+static Node *last_statement(Node *branch) {
+  if (branch->kind == NODE_BLOCK) {
+    return branch->as.blockStatement.last;
+  }
+  return branch;
+}
+
+static bool ends_with_return(Node *branch) {
+  if (branch == NULL) {
+    return false;
+  }
+  Node *last = last_statement(branch);
+  if (last->kind == NODE_RETURN) {
+    return true;
+  }
+  if (last->kind == NODE_IF) {
+    return ends_with_return(last->as.ifStatement.thenBranch) &&
+           ends_with_return(last->as.ifStatement.elseBranch);
+  }
+  return false;
+}
+static bool results_unit(Node *branch) {
+  if (branch == NULL) {
+    return true;
+  }
+  Node *last = last_statement(branch);
+  switch (last->kind) {
+  case NODE_DECL:
+  case NODE_ASSIGN:
+  case NODE_WHILE: {
+    return true;
+  }
+  case NODE_IF: {
+    return results_unit(last->as.ifStatement.thenBranch) &&
+           results_unit(last->as.ifStatement.elseBranch);
+  }
+  case NODE_RETURN: {
+    return false;
+  }
+  default: {
+    return last->dataType == TYPE_UNIT;
+  }
+  }
+}
 
 static DataType body_result_type(Node *body) {
   if (body->kind != NODE_BLOCK) {
@@ -283,7 +327,13 @@ static DataType body_result_type(Node *body) {
     return currentFunc->returnType;
   }
   case NODE_IF: {
-    return TYPE_UNIT;
+    if (ends_with_return(last)) {
+      return currentFunc->returnType;
+    }
+    if (results_unit(last)) {
+      return TYPE_UNIT;
+    }
+    return TYPE_UNKNOWN;
   }
   default: {
     return last->dataType;
