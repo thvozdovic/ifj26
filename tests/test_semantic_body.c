@@ -704,12 +704,24 @@ Test(semantic_body, inferred_bool) {
 }
 
 Test(semantic_body, inferred_used_later) {
+
   // def f() = 5 ; @main: val x: Int = f()   (f is checked first)
   func("f", false, TYPE_UNKNOWN, NULL, block(lit_int(), NULL));
   main_with(block(decl(false, "x", TYPE_INT, call("f", NULL)), NULL));
   expect(ERR_OK);
 }
+Test(semantic_body, main_inferred_not_unit) {
+  // @main def run() = 5   -> inferred Int, @main must be Unit
+  func("run", true, TYPE_UNKNOWN, NULL, block(lit_int(), NULL));
+  expect(ERR_TYPE);
+}
 
+Test(semantic_body, main_inferred_unit) {
+  // @main def run() = print(1)   -> inferred Unit, OK
+  func("run", true, TYPE_UNKNOWN, NULL,
+       block(call("print", lit_int(), NULL), NULL));
+  expect(ERR_OK);
+}
 // ================================================================ if at end
 // Without CONTROL, `if` is not an expression. A function body may end with
 // `if` only if the return type is explicitly Unit, or all branches end with

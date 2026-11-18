@@ -701,6 +701,9 @@ static ErrorCode check_function(Node *func, SymTable *st) {
     if (resBody == TYPE_UNKNOWN || resBody == TYPE_BOOL) {
       return ERR_TYPE;
     }
+    if (currentFunc->isMain && resBody != TYPE_UNIT) {
+      return ERR_TYPE;
+    }
     currentFunc->returnType = resBody;
     func->dataType = resBody;
   }
