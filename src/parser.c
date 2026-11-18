@@ -406,15 +406,9 @@ static ErrorCode parse_param(Parser *p, Node **out) {
   TokenType typeTok = TOK_NONE;
   ErrorCode err = ERR_OK;
 
-  if (p->cur.type != TOK_ID && p->cur.type != TOK_RPAREN) // check if it's ID()
-    err = parser_syntax_error(p, "expected parameter name");
+  if (err == ERR_OK && p->cur.type == TOK_ID) // take ID()
+    err = parser_take(p, &id);
 
-  if (err == ERR_OK) {
-    if (p->cur.type == TOK_ID) // take ID()
-      err = parser_take(p, &id);
-    else if (p->cur.type == TOK_RPAREN) // no param
-      return err;
-  }
   if (err == ERR_OK) // check token_:
     err = parser_expect(p, TOK_COLON);
 
@@ -434,11 +428,42 @@ static ErrorCode parse_param(Parser *p, Node **out) {
   return err;
 }
 
+static ErrorCode parse_params(Parser *p, Node **out) {
+  Node *list = NULL;
+  ErrorCode err = ERR_OK;
+
+  while (err == ERR_OK && p->cur.type != TOK_RPAREN) {
+    Node *param = NULL;
+    err = parse_param(p, &param);
+    if (err == ERR_OK) {
+      list = node_list_append(list, param); // add to param to params
+    }
+    if (err == ERR_OK) {
+      if (p->cur.type == TOK_COMMA) {
+        err = parser_advance(p);
+        if (p->cur.type == TOK_RPAREN)
+          err = parser_syntax_error(p, "trailing comma in params");
+        continue;
+      }
+      if (p->cur.type != TOK_RPAREN) {
+        err = parser_syntax_error(p, "expected ',' or ')'");
+      }
+    }
+  }
+
+  if (err != ERR_OK) {
+    node_free(list);
+    return err;
+  }
+  *out = list;
+  return ERR_OK;
+}
+
 // FUNCDEF ::= def ID() ( PARAM ) [ : RET_TYPE ] = ( EXPRESSION | BLOCK )
 static ErrorCode parse_funcdef(Parser *p, bool isMain, Node **out) {
   Token id;
   token_init(&id);
-  Node *param = NULL;
+  Node *params = NULL;
   Node *body = NULL;
   TokenType retType = TOK_NONE;
 
@@ -449,8 +474,10 @@ static ErrorCode parse_funcdef(Parser *p, bool isMain, Node **out) {
   if (err == ERR_OK) // take ID()
     err = parser_take(p, &id);
 
-  if (err == ERR_OK && p->cur.type == TOK_LPAREN) // found (, expecting params
-    err = parse_param(p, &param);
+  if (err == ERR_OK)
+    err = parser_expect(p, TOK_LPAREN);
+  if (err == ERR_OK) // found (, expecting params
+    err = parse_params(p, &params);
 
   if (err == ERR_OK) // check ), redundant as it had to have found ) or error
                      // would occur
@@ -477,9 +504,9 @@ static ErrorCode parse_funcdef(Parser *p, bool isMain, Node **out) {
   }
   if (err == ERR_OK) {
     // create a function node with specified parameters
-    Node *funcNode = node_funcdecl(&id, param, body, retType, isMain);
+    Node *funcNode = node_funcdecl(&id, params, body, retType, isMain);
     if (funcNode) {
-      param = NULL; // owned by funcNode
+      params = NULL; // owned by funcNode
       body = NULL;
       *out = funcNode;
     } else {
@@ -491,8 +518,8 @@ static ErrorCode parse_funcdef(Parser *p, bool isMain, Node **out) {
   token_free(&id);
   // if creating function node was not successful, free both nodes as they
   // weren't freed
-  if (param)
-    node_free(param);
+  if (params)
+    node_free(params);
   if (body)
     node_free(body);
   return err;
