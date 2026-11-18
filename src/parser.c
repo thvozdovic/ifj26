@@ -406,7 +406,7 @@ static ErrorCode parse_param(Parser *p, Node **out) {
   TokenType typeTok = TOK_NONE;
   ErrorCode err = ERR_OK;
 
-  if (err == ERR_OK && p->cur.type == TOK_ID) // take ID()
+  if (p->cur.type == TOK_ID) // take ID()
     err = parser_take(p, &id);
 
   if (err == ERR_OK) // check token_:
@@ -438,16 +438,14 @@ static ErrorCode parse_params(Parser *p, Node **out) {
     if (err == ERR_OK) {
       list = node_list_append(list, param); // add to param to params
     }
-    if (err == ERR_OK) {
-      if (p->cur.type == TOK_COMMA) {
-        err = parser_advance(p);
-        if (p->cur.type == TOK_RPAREN)
-          err = parser_syntax_error(p, "trailing comma in params");
-        continue;
-      }
-      if (p->cur.type != TOK_RPAREN) {
-        err = parser_syntax_error(p, "expected ',' or ')'");
-      }
+    if (p->cur.type == TOK_COMMA) {
+      err = parser_advance(p);
+      if (p->cur.type == TOK_RPAREN)
+        err = parser_syntax_error(p, "trailing comma in params");
+      continue;
+    }
+    if (p->cur.type != TOK_RPAREN) {
+      err = parser_syntax_error(p, "expected ',' or ')'");
     }
   }
 
