@@ -6,6 +6,8 @@ CC = gcc
 CFLAGS = -std=c11 -Wall -Wextra -pedantic
 .PHONY: format clean test lint e2e
 
+export IC26INT ?= $(CURDIR)/ic26int
+
 ifj26: $(wildcard src/*.c src/*.h)
 	$(CC) $(CFLAGS) src/*.c -o ifj26 -g
 

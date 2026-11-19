@@ -17,15 +17,11 @@ make test       # builds ./test_runner and runs all tests
 make e2e        # runs end-to-end tests on all test cases in ./tests/e2e
 ```
 
+To run tests, put the ic26int interpreter as ./ic26int in the root dir, or set the IC26INT environment variable to the path of the interpreter, or add it to PATH.
+
 ## Usage
 
 `./ifj26 < program.ifj26 > program.ifjcode`
-
-To print tokens from the scanner, use the `--tokens` flag, example:
-
-`./ifj26 < ./tests/e2e/lexical/at_space.1.ifj26 --tokens`
-
-TODO: remove after implementing the rest of the pipeline. The compiler currently only performs scannning.
 
 Reads ifj26 code from `stdin`, outputs exit code 0 and the compiled IFJcode26 to `stdout` if successful,
 or returns the appropriate error code.
@@ -39,6 +35,11 @@ Source code is located in the `/src` subfolder.
 - `hashtable.c/h` hashtable implementation
 - `symtable.c/h` symbol table
 - `codegen.c/h` IFJcode26 generation
+- `error.c/h`, `dynstr.c/h`, `types.h` shared helpers
+- `builtins.c/h` built-in functions
+- `semantic.c/h` semantic analysis
+- `precedence.c/h` expressions (precedence table)
+- `ast.c/h` syntax tree
 
 # Style guide
 
