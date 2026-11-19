@@ -11,3 +11,6 @@ test_runner
 compile_commands.json
 .clangd
 .idea
+
+# interpreter
+ic26int

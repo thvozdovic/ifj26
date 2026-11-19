@@ -1,0 +1,18 @@
+import ifj26.*
+
+def takesUnit(u: Unit): Unit = print(u)
+
+@main def main(): Unit =
+  val u = ()
+  print(u)
+  print("\n")
+  takesUnit(u)
+  print("\n")
+  takesUnit(())
+  print("\n")
+  var v: Unit = ()
+  v = u
+  print(v)
+  print("\n")
+  print(())
+  print("\n")

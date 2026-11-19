@@ -6,6 +6,8 @@ CC = gcc
 CFLAGS = -std=c11 -Wall -Wextra -pedantic
 .PHONY: format clean test lint e2e
 
+export IC26INT ?= $(CURDIR)/ic26int
+
 ifj26: $(wildcard src/*.c src/*.h)
 	$(CC) $(CFLAGS) src/*.c -o ifj26 -g
 
@@ -26,4 +28,7 @@ lint:
 	cppcheck --std=c11 --enable=warning,style,performance,portability --error-exitcode=1 --inline-suppr --quiet src/
 
 e2e: ifj26
-	./tests/e2e/run.sh
+	./tests/blackbox/run.sh
+
+pack: ifj26
+	zip -r xhvozdt00.zip src Makefile rozdeleni

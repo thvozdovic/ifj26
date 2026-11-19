@@ -1,0 +1,18 @@
+import ifj26.*
+
+def a(x: Int): Int =
+  val tmp = x + 1
+  tmp
+
+def b(x: Int): Int =
+  val tmp = x * 10
+  val inner = a(tmp)
+  tmp + inner
+
+@main def main(): Unit =
+  val tmp = 2
+  val r = b(tmp)
+  print(r)
+  print(" ")
+  print(tmp)
+  print("\n")

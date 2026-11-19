@@ -1,0 +1,39 @@
+import ifj26.*
+
+def showStr(s: String): Unit =
+  print("[")
+  print(s)
+  print("]\n")
+
+def showInt(x: Int): Unit =
+  print(x)
+  print("\n")
+
+@main def main(): Unit =
+  val a = toStr(42)
+  showStr(a)
+  val m = -7
+  val b = toStr(m)
+  showStr(b)
+  val c = toStr(3.14159)
+  showStr(c)
+  val d = toStr(2.5)
+  showStr(d)
+  val e = toStr(0.0)
+  showStr(e)
+  val f = toStr("txt")
+  showStr(f)
+  val g = toStr(())
+  showStr(g)
+  val h = toStr(1e3)
+  showStr(h)
+  val i = toInt(3.99)
+  showInt(i)
+  val nd = -3.99
+  val j = toInt(nd)
+  showInt(j)
+  val k = toInt(5.0)
+  showInt(k)
+  val big = 1e10
+  val l = toStr(big)
+  showStr(l)

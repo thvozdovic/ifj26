@@ -1,0 +1,30 @@
+import ifj26.*
+
+def sq(x: Int): Int = x * x
+def three() = 3
+def greet(name: String): Unit = print(name)
+def wrap(x: Int): Int = sq(x)
+def toD(x: Int): Double = x
+def unitLit() = ()
+def ident(s: String) = s
+
+@main def main(): Unit =
+  val a = sq(7)
+  print(a)
+  print("\n")
+  val b = three()
+  print(b)
+  print("\n")
+  greet("hi\n")
+  val c = wrap(5)
+  print(c)
+  print("\n")
+  val d = toD(2)
+  print(d)
+  print("\n")
+  val u = unitLit()
+  print(u)
+  print("\n")
+  val s = ident("same")
+  print(s)
+  print("\n")

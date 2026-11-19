@@ -1,0 +1,27 @@
+import ifj26.*
+
+def fact(n: Int): Int =
+  if n <= 1 then
+    return 1
+  else
+    val m = n - 1
+    val sub = fact(m)
+    return n * sub
+
+def fib(n: Int): Int =
+  if n < 2 then
+    return n
+  else
+    val a = n - 1
+    val b = n - 2
+    val fa = fib(a)
+    val fb = fib(b)
+    return fa + fb
+
+@main def main(): Unit =
+  val f = fact(10)
+  print(f)
+  print("\n")
+  val g = fib(15)
+  print(g)
+  print("\n")

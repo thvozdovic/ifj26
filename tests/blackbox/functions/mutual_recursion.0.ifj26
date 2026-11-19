@@ -1,0 +1,24 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val e1 = isEven(10)
+  print(e1)
+  val e2 = isEven(7)
+  print(e2)
+  val o1 = isOdd(7)
+  print(o1)
+  print("\n")
+
+def isEven(n: Int): Int =
+  if n == 0 then
+    return 1
+  else
+    val k = n - 1
+    return isOdd(k)
+
+def isOdd(n: Int): Int =
+  if n == 0 then
+    return 0
+  else
+    val k = n - 1
+    return isEven(k)

@@ -1,0 +1,13 @@
+import ifj26.*
+
+def cut(s: String, from: Int): String =
+  val len = strLength(s)
+  subStr(s, from, len)
+
+@main def main(): Unit =
+  val ok = cut("abcdef", 2)
+  print(ok)
+  print("\n")
+  val bad = cut("abc", 7)
+  print(bad)
+  print("\n")

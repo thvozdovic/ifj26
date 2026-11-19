@@ -1,0 +1,14 @@
+import ifj26.*
+
+def depth(n: Int): Int =
+  if n == 0 then
+    return 0
+  else
+    val m = n - 1
+    val d = depth(m)
+    return d + 1
+
+@main def main(): Unit =
+  val r = depth(5000)
+  print(r)
+  print("\n")

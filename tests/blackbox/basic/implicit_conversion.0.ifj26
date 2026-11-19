@@ -1,0 +1,32 @@
+import ifj26.*
+
+def half(x: Double): Double = x / 2
+
+def asDouble(): Double = 3
+
+def show(x: Double): Unit =
+  print(x)
+  print("\n")
+
+@main def main(): Unit =
+  val d: Double = 1
+  show(d)
+  var e = 0.5
+  e = 2
+  show(e)
+  val h = half(3)
+  show(h)
+  val a = asDouble()
+  show(a)
+  val n = 4
+  show(n)
+  val s = d + 1
+  show(s)
+  if 1 < 1.5 then
+    print("lt\n")
+  else
+    print("ge\n")
+  if 2 == 2.0 then
+    print("eq\n")
+  else
+    print("ne\n")

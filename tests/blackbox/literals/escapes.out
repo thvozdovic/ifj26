@@ -1,0 +1,5 @@
+tab:	|
+quote:" backslash:\ cr:|
+hash # and  two spaces
+// not a comment /* either */
+end

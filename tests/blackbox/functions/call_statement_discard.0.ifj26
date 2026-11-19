@@ -1,0 +1,12 @@
+import ifj26.*
+
+def value(): Int =
+  print("evaluated\n")
+  7
+
+@main def main(): Unit =
+  value()
+  value()
+  val v = value()
+  print(v)
+  print("\n")

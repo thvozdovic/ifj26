@@ -1,0 +1,12 @@
+import ifj26.*
+
+/* comment /* nested */ between definitions */
+@main def main(): Unit =
+  val x = /* inline /* nested */ still inline */ 5
+// column zero comment inside a block
+      // deeper comment inside a block
+
+  print(x) // trailing comment
+  /* multi
+line comment */
+  print("\n")

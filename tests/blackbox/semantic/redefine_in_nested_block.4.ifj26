@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def main(): Unit =
+  if 1 < 2 then
+    val a = 1
+    val a = 2
+    print(a)
+  else
+    ()

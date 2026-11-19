@@ -1,0 +1,5 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val o = ord(0, "a")
+  print(o)

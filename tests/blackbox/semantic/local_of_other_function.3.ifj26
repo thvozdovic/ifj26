@@ -1,0 +1,9 @@
+import ifj26.*
+
+def f(): Unit =
+  val secret = 1
+  print(secret)
+
+@main def main(): Unit =
+  f()
+  print(secret)

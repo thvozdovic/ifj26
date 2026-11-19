@@ -160,7 +160,7 @@ static ErrorCode parse_decl(Parser *p, Node **out) {
   if (err == ERR_OK && p->cur.type == TOK_COLON) {
     err = parser_advance(p);
     if (err == ERR_OK)
-      err = parse_type(p, false, &typeTok);
+      err = parse_type(p, true, &typeTok);
   }
   if (err == ERR_OK)
     err = parser_expect(p, TOK_ASSIGN);
@@ -384,7 +384,7 @@ static ErrorCode parse_param(Parser *p, Node **out) {
     err = parser_expect(p, TOK_COLON);
 
   if (err == ERR_OK) // check if it's allowed type
-    err = parse_type(p, false, &typeTok);
+    err = parse_type(p, true, &typeTok);
 
   if (err == ERR_OK) { // param correct, create node
     Node *param = node_param(&id, typeTok);
@@ -411,7 +411,7 @@ static ErrorCode parse_params(Parser *p, Node **out) {
     }
     if (p->cur.type == TOK_COMMA) {
       err = parser_advance(p);
-      if (p->cur.type == TOK_RPAREN)
+      if (err == ERR_OK && p->cur.type == TOK_RPAREN && !p->cur.afterNewline)
         err = parser_syntax_error(p, "trailing comma in params");
       continue;
     }
@@ -501,6 +501,9 @@ static ErrorCode parse_main(Parser *p, Node **out) {
     return parser_syntax_error(p, "unknown @label (only @main is allowed)");
 
   ErrorCode err = parser_advance(p);
+  // the annotation can also be on its own line, with def on the next one
+  while (err == ERR_OK && p->cur.type == TOK_EOL)
+    err = parser_advance(p);
   if (err == ERR_OK && p->cur.type != TOK_KW_DEF)
     err = parser_syntax_error(p, "expected 'def' after @main");
 

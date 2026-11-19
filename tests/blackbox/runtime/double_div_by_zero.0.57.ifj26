@@ -1,0 +1,8 @@
+import ifj26.*
+
+@main def main(): Unit =
+  print("before\n")
+  val z = 0.0
+  val r = 1.5 / z
+  print(r)
+  print("after\n")

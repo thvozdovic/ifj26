@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def main(): Unit =
+  if 1 < 2 then
+    val inner = 1
+    print(inner)
+  else
+    ()
+  print(inner)

@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val a = readInt()
+  val b = readInt()
+  print(a)
+  print(" ")
+  print(b)
+  print("\n")

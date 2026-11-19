@@ -35,9 +35,9 @@ typedef enum { P_SHIFT, P_REDUCE, P_EQUAL, P_ERR, P_OK } PrecAction;
 
 // row = top terminal on stack, column = input
 static const PrecAction table[9][9] = {
-    //       U  B  A  C  Q  (  )  t  $
+    //       U  M  A  C  Q  (  )  t  $
     /* U */ {S, R, R, R, R, S, R, S, R},
-    /* B */ {S, R, R, R, R, S, R, S, R},
+    /* M */ {S, R, R, R, R, S, R, S, R},
     /* A */ {S, S, R, R, R, S, R, S, R},
     /* C */ {S, S, S, X, R, S, R, S, R},
     /* Q */ {S, S, S, S, X, S, R, S, R},

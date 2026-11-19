@@ -1,0 +1,46 @@
+import ifj26.*
+
+def showInt(x: Int): Unit =
+  print(x)
+  print("\n")
+
+def showStr(s: String): Unit =
+  print("[")
+  print(s)
+  print("]\n")
+
+@main def main(): Unit =
+  val s = "hello"
+  val n = strLength(s)
+  showInt(n)
+  val e = strLength("")
+  showInt(e)
+  val t = strLength("a\tb\n")
+  showInt(t)
+  val sub1 = subStr(s, 1, 4)
+  showStr(sub1)
+  val sub2 = subStr(s, 0, 5)
+  showStr(sub2)
+  val sub3 = subStr(s, 2, 2)
+  showStr(sub3)
+  val sub4 = subStr(s, 4, 5)
+  showStr(sub4)
+  val o1 = ord(s, 0)
+  showInt(o1)
+  val o2 = ord(s, 4)
+  showInt(o2)
+  val o3 = ord(s, 5)
+  showInt(o3)
+  val o4 = ord("", 0)
+  showInt(o4)
+  val neg = -1
+  val o5 = ord(s, neg)
+  showInt(o5)
+  val c1 = chr(65)
+  showStr(c1)
+  val c2 = chr(126)
+  showStr(c2)
+  val c3 = chr(32)
+  showStr(c3)
+  val c4 = chr(35)
+  showStr(c4)

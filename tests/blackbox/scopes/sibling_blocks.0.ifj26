@@ -1,0 +1,22 @@
+import ifj26.*
+
+def pick(n: Int): Unit =
+  if n > 0 then
+    val t = "pos"
+    print(t)
+  else
+    val t = 0
+    print(t)
+  if n > 5 then
+    val t = 1.5
+    print(t)
+  else
+    val t = "small"
+    print(t)
+  print("\n")
+
+@main def main(): Unit =
+  pick(10)
+  val neg = -1
+  pick(neg)
+  pick(3)

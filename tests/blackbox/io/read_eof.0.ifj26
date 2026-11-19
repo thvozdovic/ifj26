@@ -1,0 +1,17 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val last = readLine()
+  print("[")
+  print(last)
+  print("]\n")
+  val l = readLine()
+  print("[")
+  print(l)
+  print("]\n")
+  val i = readInt()
+  print(i)
+  print("\n")
+  val d = readDouble()
+  print(d)
+  print("\n")

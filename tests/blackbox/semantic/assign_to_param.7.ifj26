@@ -1,0 +1,8 @@
+import ifj26.*
+
+def f(p: Int): Int =
+  p = 2
+  p
+
+@main def main(): Unit =
+  print("x")

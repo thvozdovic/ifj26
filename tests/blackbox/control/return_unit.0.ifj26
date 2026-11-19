@@ -1,0 +1,27 @@
+import ifj26.*
+
+def early(x: Int): Unit =
+  if x > 0 then
+    print("positive\n")
+    return
+  else
+    ()
+  print("non-positive\n")
+
+def noisy(): Unit =
+  print("side effect\n")
+  return 42
+
+def discard(): Unit =
+  val a = 1
+  a + 41
+
+@main def main(): Unit =
+  early(5)
+  early(0)
+  val r = noisy()
+  print(r)
+  print("\n")
+  val d = discard()
+  print(d)
+  print("\n")

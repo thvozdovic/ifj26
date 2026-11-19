@@ -1,0 +1,105 @@
+import ifj26.*
+
+def cmpInt(a: Int, b: Int): Unit =
+  if a < b then
+    print("T")
+  else
+    print("F")
+  if a <= b then
+    print("T")
+  else
+    print("F")
+  if a > b then
+    print("T")
+  else
+    print("F")
+  if a >= b then
+    print("T")
+  else
+    print("F")
+  if a == b then
+    print("T")
+  else
+    print("F")
+  if a != b then
+    print("T")
+  else
+    print("F")
+  print("\n")
+
+def cmpMixed(a: Double, b: Int): Unit =
+  if a < b then
+    print("T")
+  else
+    print("F")
+  if a <= b then
+    print("T")
+  else
+    print("F")
+  if a > b then
+    print("T")
+  else
+    print("F")
+  if a >= b then
+    print("T")
+  else
+    print("F")
+  if a == b then
+    print("T")
+  else
+    print("F")
+  if a != b then
+    print("T")
+  else
+    print("F")
+  print("\n")
+
+def cmpStr(a: String, b: String): Unit =
+  if a < b then
+    print("T")
+  else
+    print("F")
+  if a <= b then
+    print("T")
+  else
+    print("F")
+  if a > b then
+    print("T")
+  else
+    print("F")
+  if a >= b then
+    print("T")
+  else
+    print("F")
+  if a == b then
+    print("T")
+  else
+    print("F")
+  if a != b then
+    print("T")
+  else
+    print("F")
+  print("\n")
+
+@main def main(): Unit =
+  cmpInt(3, 5)
+  cmpInt(5, 5)
+  cmpInt(9, 5)
+  cmpMixed(2.5, 2)
+  cmpMixed(2.0, 2)
+  cmpStr("abc", "abd")
+  cmpStr("abc", "abc")
+  cmpStr("ab", "abc")
+  cmpStr("B", "a")
+  cmpStr("", "a")
+  cmpStr("b", "a")
+  val x = 3
+  val y = 5
+  if x + 1 < y * 2 then
+    print("expr T\n")
+  else
+    print("expr F\n")
+  if (x - y) * 2 == -4 then
+    print("expr T\n")
+  else
+    print("expr F\n")
