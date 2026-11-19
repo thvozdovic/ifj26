@@ -7,7 +7,7 @@ on:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -17,6 +17,13 @@ jobs:
           sudo apt-get install -y -qq cppcheck libcriterion-dev > /dev/null
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           pipx install clang-format==23.1.1
+
+      - name: Get ic26int
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download tools --pattern ic26int
+          chmod +x ic26int
 
       - name: Check formatting
         run: git ls-files 'src/*.c' 'src/*.h' | xargs -r clang-format --dry-run --Werror
