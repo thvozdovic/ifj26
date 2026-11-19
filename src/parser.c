@@ -529,7 +529,9 @@ static ErrorCode parse_main(Parser *p, Node **out) {
       strcmp(p->cur.lexeme, "main") != 0) // it's lexeme isn't main
     return parser_syntax_error(p, "unknown @label (only @main is allowed)");
 
-  ErrorCode err = parser_advance(p);
+  ErrorCode err = parser_advance(p);           // skip @main
+  if (err == ERR_OK && p->cur.type == TOK_EOL) // if a new line is after @main
+    err = parser_advance(p);
   if (err == ERR_OK && p->cur.type != TOK_KW_DEF)
     err = parser_syntax_error(p, "expected 'def' after @main");
 
