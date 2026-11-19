@@ -399,7 +399,7 @@ static ErrorCode run(Parser *p, PrecStack *s, SymClass prevClass, Node **out) {
   int depth = 0;
   bool done = false;
 
-  while (!done) {
+  while (!done && err == ERR_OK) {
     SymClass b = token_class(p->cur.type, prevClass, depth);
     SymClass a = s->items[top_terminal(s)].class;
 
@@ -422,22 +422,18 @@ static ErrorCode run(Parser *p, PrecStack *s, SymClass prevClass, Node **out) {
       err = parser_syntax_error(p, "unexpected token in expression");
       break;
     }
-    if (err != ERR_OK)
-      stack_free(s);
-    return err;
   }
 
   // must be exactly "$ E", anything else means an empty expression
-  if (s->top != 2 || s->items[1].kind != ITEM_EXPR) {
+  if (err == ERR_OK && (s->top != 2 || s->items[1].kind != ITEM_EXPR))
     err = parser_syntax_error(p, "expected expression");
-    stack_free(s);
-    return err;
-  }
 
-  *out = s->items[1].node;
-  s->items[1].node = NULL; // the caller owns the tree now
+  if (err == ERR_OK) {
+    *out = s->items[1].node;
+    s->items[1].node = NULL; // the caller owns the tree now
+  }
   stack_free(s);
-  return ERR_OK;
+  return err;
 }
 
 // entry points
