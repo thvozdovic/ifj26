@@ -964,9 +964,17 @@ static void gen_function(CodeGen *cg, const Node *function) {
 
   pop_params(cg, function->as.funcDecl.params);
   get_defvars(cg, function->as.funcDecl.body);
-  gen_block(cg, function->as.funcDecl.body, true);
 
-  const Node *last = function->as.funcDecl.body->as.blockStatement.last;
+  const Node *body = function->as.funcDecl.body;
+  const Node *last;
+  if (body->kind == NODE_BLOCK) {
+    gen_block(cg, body, true);
+    last = body->as.blockStatement.last;
+  } else {
+    gen_expression(cg, body);
+    last = body;
+  }
+
   if (function->dataType == TYPE_DOUBLE && last != NULL && leaves_value(last) &&
       last->dataType == TYPE_INT) {
     cg_emit(cg, "INT2FLOATS");
