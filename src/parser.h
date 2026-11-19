@@ -35,6 +35,4 @@ ErrorCode parser_syntax_error(const Parser *p, const char *msg);
 
 ErrorCode parse_program(Parser *p, Node **out);
 
-ErrorCode eval_expression(Parser *p, Node **out);
-
 #endif
