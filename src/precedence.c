@@ -135,6 +135,7 @@ static void stack_free(PrecStack *s) {
   for (int i = 0; i < s->top; i++) {
     if (s->items[i].kind == ITEM_TERM) {
       token_free(&s->items[i].tok);
+      node_free(s->items[i].node); // call node
     } else if (s->items[i].kind == ITEM_EXPR) {
       node_free(s->items[i].node);
     }
@@ -232,13 +233,17 @@ static ErrorCode reduce(PrecStack *s) {
       false; // basically if new_node was set (to differentiate from errors)
   switch (reduced_count) {
   case 1: {
-    // must be a term
+    // must be a term, either a plain id/literal or a call with a ready node
     StackItem item = s->items[mark_idx + 1];
     if (item.kind != ITEM_TERM || item.class != C_TERM) {
       break;
     }
-    new_node = item.tok.type == TOK_ID ? node_ident(&item.tok)
-                                       : node_literal(&item.tok);
+    if (item.node != NULL) {
+      new_node = item.node; // call, node built by parse_call
+    } else {
+      new_node = item.tok.type == TOK_ID ? node_ident(&item.tok)
+                                         : node_literal(&item.tok);
+    }
     matched = true;
     break;
   }
@@ -321,6 +326,41 @@ static ErrorCode reduce(PrecStack *s) {
   return ERR_OK;
 }
 
+// p->cur is LPAREN right after a function name, parses the arguments up to and
+// including RPAREN and builds a call node, a trailing comma is allowed only
+// when the RPAREN is on a new line
+static ErrorCode parse_call(Parser *p, const Token *id, Node **out) {
+  Node *args = NULL;
+  ErrorCode err = parser_advance(p); // skip LPAREN
+
+  while (err == ERR_OK && p->cur.type != TOK_RPAREN) {
+    Node *arg = NULL;
+    err = parse_expression(p, &arg); // stops at comma or RPAREN (depth 0)
+    if (err != ERR_OK)
+      break;
+    args = node_list_append(args, arg);
+
+    if (p->cur.type == TOK_COMMA) {
+      err = parser_advance(p);
+      if (err == ERR_OK && p->cur.type == TOK_RPAREN && !p->cur.afterNewline)
+        err = parser_syntax_error(p, "trailing comma before ')'");
+    } else if (p->cur.type != TOK_RPAREN) {
+      err = parser_syntax_error(p, "expected ',' or ')' in call");
+    }
+  }
+  if (err == ERR_OK)
+    err = parser_advance(p); // skip ')'
+
+  if (err == ERR_OK) {
+    *out = node_funccall(id, args);
+    if (*out == NULL)
+      err = ERR_INTERNAL;
+  }
+  if (err != ERR_OK)
+    node_free(args); // frees the whole list through next
+  return err;
+}
+
 static ErrorCode shift(Parser *p, PrecStack *s, SymClass cls,
                        SymClass *prevClass, int *depth) {
   Token tok;
@@ -334,6 +374,14 @@ static ErrorCode shift(Parser *p, PrecStack *s, SymClass cls,
   }
   if (err != ERR_OK) {
     return err;
+  }
+  // a name followed by LPAREN is a call, the node is on the pushed term
+  StackItem *pushed = &s->items[s->top - 1];
+  if (cls == C_TERM && pushed->tok.type == TOK_ID &&
+      p->cur.type == TOK_LPAREN) {
+    err = parse_call(p, &pushed->tok, &pushed->node);
+    if (err != ERR_OK)
+      return err;
   }
   *prevClass = cls;
   if (cls == C_LPAREN)
@@ -424,5 +472,13 @@ ErrorCode parse_expression_from(Parser *p, Token *first, Node **out) {
     return err;
   }
   token_init(first); // the stack owns the lexeme now
+  StackItem *pushed = &s.items[s.top - 1];
+  if (pushed->tok.type == TOK_ID && p->cur.type == TOK_LPAREN) {
+    err = parse_call(p, &pushed->tok, &pushed->node);
+    if (err != ERR_OK) {
+      stack_free(&s);
+      return err;
+    }
+  }
   return run(p, &s, C_TERM, out);
 }
