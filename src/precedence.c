@@ -5,11 +5,7 @@
  * Description: Handling expressions -> ast via a precedence table
  */
 
-#include "assert.h"
-#include "ast.h"
-#include "error.h"
-#include "parser.h"
-#include "token.h"
+#include "precedence.h"
 #include <stdlib.h>
 
 // symbol classes, DO NOT REORDER
@@ -325,9 +321,108 @@ static ErrorCode reduce(PrecStack *s) {
   return ERR_OK;
 }
 
-// --- entry points ---
+static ErrorCode shift(Parser *p, PrecStack *s, SymClass cls,
+                       SymClass *prevClass, int *depth) {
+  Token tok;
+  token_init(&tok);
+  ErrorCode err = parser_take(p, &tok);
+  ErrorCode pushErr =
+      stack_push(s, (StackItem){.kind = ITEM_TERM, .class = cls, .tok = tok});
+  if (pushErr != ERR_OK) {
+    token_free(&tok);
+    return ERR_INTERNAL;
+  }
+  if (err != ERR_OK) {
+    return err;
+  }
+  *prevClass = cls;
+  if (cls == C_LPAREN)
+    (*depth)++;
+  else if (cls == C_RPAREN)
+    (*depth)--;
+  return ERR_OK;
+}
 
-ErrorCode parse_expression(Parser *p, Node **out) {}
+// runs the precedence analysis on an already initialized stack
+// ($ pushed, maybe also a first term), always frees the stack
+static ErrorCode run(Parser *p, PrecStack *s, SymClass prevClass, Node **out) {
+  assert(p != NULL && s != NULL && out != NULL);
+  ErrorCode err = ERR_OK;
+  int depth = 0;
+  bool done = false;
 
-// same, but the first term was already taken by parse_id_statement
-ErrorCode parse_expression_from(Parser *p, Token *first, Node **out);
+  while (!done) {
+    SymClass b = token_class(p->cur.type, prevClass, depth);
+    SymClass a = s->items[top_terminal(s)].class;
+
+    switch (table[a][b]) {
+    case P_SHIFT:
+      err = insert_mark(s);
+      if (err == ERR_OK)
+        err = shift(p, s, b, &prevClass, &depth);
+      break;
+    case P_EQUAL:
+      err = shift(p, s, b, &prevClass, &depth);
+      break;
+    case P_REDUCE:
+      err = reduce(s);
+      break;
+    case P_OK:
+      done = true;
+      break;
+    case P_ERR:
+      err = parser_syntax_error(p, "unexpected token in expression");
+      break;
+    }
+    if (err != ERR_OK)
+      goto fail;
+  }
+
+  // must be exactly "$ E", anything else means an empty expression
+  if (s->top != 2 || s->items[1].kind != ITEM_EXPR) {
+    err = parser_syntax_error(p, "expected expression");
+    goto fail;
+  }
+
+  *out = s->items[1].node;
+  s->items[1].node = NULL; // the caller owns the tree now
+  stack_free(s);
+  return ERR_OK;
+
+fail:
+  stack_free(s);
+  return err;
+}
+
+// entry points
+
+ErrorCode parse_expression(Parser *p, Node **out) {
+  PrecStack s = {0};
+  if (stack_push(&s, (StackItem){.kind = ITEM_TERM, .class = C_END}) !=
+      ERR_OK) {
+    stack_free(&s);
+    return ERR_INTERNAL;
+  }
+  return run(p, &s, C_END, out);
+}
+
+// same as parse_expression, but the first term was already taken by the
+// caller (parse_id_statement). takes ownership of first, the caller's copy is
+// reset so its token_free does nothing
+ErrorCode parse_expression_from(Parser *p, Token *first, Node **out) {
+  assert(first != NULL);
+  PrecStack s = {0};
+  ErrorCode err =
+      stack_push(&s, (StackItem){.kind = ITEM_TERM, .class = C_END});
+  if (err == ERR_OK)
+    err = insert_mark(&s);
+  if (err == ERR_OK)
+    err = stack_push(
+        &s, (StackItem){.kind = ITEM_TERM, .class = C_TERM, .tok = *first});
+  if (err != ERR_OK) {
+    stack_free(&s);
+    return err;
+  }
+  token_init(first); // the stack owns the lexeme now
+  return run(p, &s, C_TERM, out);
+}

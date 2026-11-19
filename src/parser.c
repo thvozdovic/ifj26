@@ -6,6 +6,7 @@
  */
 
 #include "parser.h"
+#include "precedence.h"
 #include <string.h>
 
 // ---BASIC TOKEN HANDLING---
@@ -92,29 +93,6 @@ static ErrorCode parse_type(Parser *p, bool allowUnit, TokenType *out) {
 
 static ErrorCode parse_statement(Parser *p, Node **out);
 
-/* Tokens that can never be part of an expression: whatever follows it
- * (end of statement, `then` / `do` of if / while, '=' of an assignment). */
-static bool is_expr_end(TokenType t) {
-  return t == TOK_EOL || t == TOK_SEMI || t == TOK_DEDENT || t == TOK_EOF ||
-         t == TOK_KW_THEN || t == TOK_KW_DO || t == TOK_ASSIGN;
-}
-
-// TODO: change to parse_expression when operator precedence table is done
-ErrorCode eval_expression(Parser *p, Node **out) {
-  if (is_expr_end(p->cur.type))
-    return parser_syntax_error(p, "expected expression");
-  while (!is_expr_end(p->cur.type)) {
-    ErrorCode err = parser_advance(p);
-    if (err != ERR_OK)
-      return err;
-  }
-  Node *expr = node_new(NODE_IDENT);
-  if (expr == NULL)
-    return ERR_INTERNAL;
-  *out = expr;
-  return ERR_OK;
-}
-
 // ---BLOCKS---
 
 /* BLOCK ::= [EOL] INDENT STATEMENT { STATEMENT } DEDENT */
@@ -187,7 +165,7 @@ static ErrorCode parse_decl(Parser *p, Node **out) {
   if (err == ERR_OK)
     err = parser_expect(p, TOK_ASSIGN);
   if (err == ERR_OK)
-    err = eval_expression(p, &init);
+    err = parse_expression(p, &init);
   if (err == ERR_OK) {
     Node *decl = node_decl(&id, init, isMutable);
     if (decl) {
@@ -218,7 +196,7 @@ static ErrorCode parse_assign_rest(Parser *p, const Token *id, Node **out) {
     err = parser_expect(p, TOK_ASSIGN);
 
   if (err == ERR_OK)
-    err = eval_expression(p, &value);
+    err = parse_expression(p, &value);
 
   if (err == ERR_OK) {
     Node *assign = node_assign(ident, value);
@@ -245,7 +223,7 @@ static ErrorCode parse_return(Parser *p, Node **out) {
   ErrorCode err = parser_advance(p); // skip 'return'
   if (err == ERR_OK && p->cur.type != TOK_EOL && p->cur.type != TOK_DEDENT &&
       p->cur.type != TOK_EOF) {
-    err = eval_expression(p, &value);
+    err = parse_expression(p, &value);
   }
   if (err == ERR_OK) {
     Node *ret = node_return(value);
@@ -269,7 +247,7 @@ static ErrorCode parse_if(Parser *p, Node **out) {
 
   ErrorCode err = parser_advance(p); // skip 'if'
   if (err == ERR_OK)
-    err = eval_expression(p, &cond);
+    err = parse_expression(p, &cond);
 
   if (err == ERR_OK)
     err = parser_expect(p, TOK_KW_THEN);
@@ -308,7 +286,7 @@ static ErrorCode parse_while(Parser *p, Node **out) {
 
   ErrorCode err = parser_advance(p); // skip 'while'
   if (err == ERR_OK)
-    err = eval_expression(p, &cond);
+    err = parse_expression(p, &cond);
 
   if (err == ERR_OK)
     err = parser_expect(p, TOK_KW_DO);
@@ -343,20 +321,13 @@ static ErrorCode parse_id_statement(Parser *p, Node **out) {
 
   ErrorCode err = parser_take(p, &id);
   if (err == ERR_OK) {
-    if (p->cur.type == TOK_ASSIGN) {
+    if (p->cur.type == TOK_ASSIGN)
       err = parse_assign_rest(p, &id, out);
-    } else if (is_expr_end(p->cur.type)) {
-      *out = node_ident(&id);
-      if (*out == NULL)
-        return ERR_INTERNAL;
-    } else if (p->cur.type == TOK_LPAREN) {
-      err = eval_expression(p, out);
-    } else {
-      err = parser_syntax_error(p, "unexpected token after ID");
-    }
+    else
+      err = parse_expression_from(p, &id, out); // takes ownership of id
   }
 
-  token_free(&id);
+  token_free(&id); // no-op if parse_expression_from took it
   return err;
 }
 
@@ -380,7 +351,7 @@ static ErrorCode parse_statement(Parser *p, Node **out) {
     err = parse_id_statement(p, &n);
     break;
   default:
-    err = eval_expression(p, &n);
+    err = parse_expression(p, &n);
     break;
   }
 
@@ -494,7 +465,7 @@ static ErrorCode parse_funcdef(Parser *p, bool isMain, Node **out) {
     if (p->cur.type == TOK_EOL) {
       err = parse_block(p, &body); // multi-line form
     } else {
-      err = eval_expression(p, &body); // one-line form
+      err = parse_expression(p, &body); // one-line form
       if (err == ERR_OK) {
         err = end_of_statement(p);
       }
