@@ -423,23 +423,21 @@ static ErrorCode run(Parser *p, PrecStack *s, SymClass prevClass, Node **out) {
       break;
     }
     if (err != ERR_OK)
-      goto fail;
+      stack_free(s);
+    return err;
   }
 
   // must be exactly "$ E", anything else means an empty expression
   if (s->top != 2 || s->items[1].kind != ITEM_EXPR) {
     err = parser_syntax_error(p, "expected expression");
-    goto fail;
+    stack_free(s);
+    return err;
   }
 
   *out = s->items[1].node;
   s->items[1].node = NULL; // the caller owns the tree now
   stack_free(s);
   return ERR_OK;
-
-fail:
-  stack_free(s);
-  return err;
 }
 
 // entry points
