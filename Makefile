@@ -29,3 +29,6 @@ lint:
 
 e2e: ifj26
 	./tests/blackbox/run.sh
+
+pack: ifj26
+	zip -r xhvozdt00.zip src Makefile rozdeleni
