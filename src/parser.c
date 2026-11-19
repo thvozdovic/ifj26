@@ -411,7 +411,7 @@ static ErrorCode parse_params(Parser *p, Node **out) {
     }
     if (p->cur.type == TOK_COMMA) {
       err = parser_advance(p);
-      if (p->cur.type == TOK_RPAREN)
+      if (err == ERR_OK && p->cur.type == TOK_RPAREN && !p->cur.afterNewline)
         err = parser_syntax_error(p, "trailing comma in params");
       continue;
     }
