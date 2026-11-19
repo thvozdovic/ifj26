@@ -1,0 +1,37 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val a = 7
+  val b = 2
+  val c = -7
+  val m = -2
+  var r = a + b
+  print(r)
+  print("\n")
+  r = a - b
+  print(r)
+  print("\n")
+  r = a * b
+  print(r)
+  print("\n")
+  r = a / b
+  print(r)
+  print("\n")
+  r = c / b
+  print(r)
+  print("\n")
+  r = a / m
+  print(r)
+  print("\n")
+  r = c / m
+  print(r)
+  print("\n")
+  r = -(c)
+  print(r)
+  print("\n")
+  r = b - a
+  print(r)
+  print("\n")
+  r = 2147483647
+  print(r)
+  print("\n")

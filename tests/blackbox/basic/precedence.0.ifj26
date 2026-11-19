@@ -1,0 +1,29 @@
+import ifj26.*
+
+def show(x: Int): Unit =
+  print(x)
+  print("\n")
+
+@main def main(): Unit =
+  val r1 = 2 + 3 * 4
+  show(r1)
+  val r2 = (2 + 3) * 4
+  show(r2)
+  val r3 = 10 - 3 - 2
+  show(r3)
+  val r4 = 100 / 10 / 5
+  show(r4)
+  val r5 = 2 * 3 + 4 * 5
+  show(r5)
+  val r6 = -2 * 3
+  show(r6)
+  val r7 = 20 - 2 * 3 + 1
+  show(r7)
+  val r8 = 7 - (2 - 1)
+  show(r8)
+  val r9 = -(2 + 3) * 2
+  show(r9)
+  val r10 = ((((1))))
+  show(r10)
+  val r11 = 17 - 10 / 3 * 2
+  show(r11)

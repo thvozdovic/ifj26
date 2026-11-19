@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val total = 0
+  var i = 0
+  while i < 3 do
+    total = i
+    i = i + 1
+  print(total)

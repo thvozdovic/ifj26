@@ -27,5 +27,7 @@ jobs:
       - name: Build
         run: make CC=gcc-14
 
-      - name: Test
+      - name: Unit test
         run: make test CC=gcc-14
+      - name: E2E test
+        run: make e2e CC=gcc-14

@@ -1,0 +1,23 @@
+import ifj26.*
+
+def sign(x: Int): Unit =
+  if x < 0 then
+    print("neg")
+  else
+    if x == 0 then
+      print("zero")
+    else
+      print("pos")
+  print("\n")
+
+@main def main(): Unit =
+  val a = -5
+  sign(a)
+  sign(0)
+  val p = 7
+  sign(p)
+  if 1 > 2 then
+    print("wrong\n")
+  else
+    ()
+  print("done\n")

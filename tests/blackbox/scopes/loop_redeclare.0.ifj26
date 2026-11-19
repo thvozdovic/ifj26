@@ -1,0 +1,12 @@
+import ifj26.*
+
+@main def main(): Unit =
+  var i = 0
+  while i < 3 do
+    val sq = i * i
+    var acc = sq + 1
+    acc = acc * 2
+    print(acc)
+    print(" ")
+    i = i + 1
+  print("\n")

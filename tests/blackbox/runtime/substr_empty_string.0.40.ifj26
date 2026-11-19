@@ -1,0 +1,7 @@
+import ifj26.*
+
+@main def main(): Unit =
+  print("before\n")
+  val r = subStr("", 0, 0)
+  print(r)
+  print("after\n")

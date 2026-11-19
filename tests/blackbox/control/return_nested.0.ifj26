@@ -1,0 +1,32 @@
+import ifj26.*
+
+def find(limit: Int): Int =
+  var i = 0
+  while i < 100 do
+    if i * i > limit then
+      return i
+    else
+      ()
+    i = i + 1
+  val none = -1
+  none
+
+def max(a: Int, b: Int): Int =
+  if a > b then
+    return a
+  else
+    return b
+
+def show(x: Int): Unit =
+  print(x)
+  print("\n")
+
+@main def main(): Unit =
+  val f1 = find(50)
+  show(f1)
+  val f2 = find(20000)
+  show(f2)
+  val m1 = max(3, 9)
+  show(m1)
+  val m2 = max(10, 2)
+  show(m2)

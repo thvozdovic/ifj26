@@ -1,5 +1,0 @@
-import ifj26.*
-
-@main def main(): Unit =
-  /* multi
-  line */ print(1)

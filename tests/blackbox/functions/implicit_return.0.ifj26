@@ -1,0 +1,43 @@
+import ifj26.*
+
+def lastExpr(a: Int): Int =
+  val b = a + 1
+  b * 2
+
+def lastCall(): String =
+  val s = "called"
+  toStr(s)
+
+def endsWithDecl() =
+  val z = 1
+
+def endsWithLoop() =
+  var i = 0
+  while i < 3 do
+    i = i + 1
+
+def endsWithAssign() =
+  var q = 0
+  q = 5
+
+def inferredDouble(x: Int) =
+  val y = x * 0.5
+  y
+
+@main def main(): Unit =
+  val r = lastExpr(4)
+  print(r)
+  print("\n")
+  val c = lastCall()
+  print(c)
+  print("\n")
+  val d = endsWithDecl()
+  print(d)
+  val l = endsWithLoop()
+  print(l)
+  val a = endsWithAssign()
+  print(a)
+  print("\n")
+  val h = inferredDouble(3)
+  print(h)
+  print("\n")

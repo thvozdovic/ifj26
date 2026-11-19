@@ -1,0 +1,37 @@
+import ifj26.*
+
+def showInt(x: Int): Unit =
+  print(x)
+  print("\n")
+
+def showDouble(x: Double): Unit =
+  print(x)
+  print("\n")
+
+@main def main(): Unit =
+  val a = readInt()
+  val b = readInt()
+  val sum = a + b
+  showInt(sum)
+  val line = readLine()
+  print(line)
+  val len = strLength(line)
+  showInt(len)
+  val d = readDouble()
+  showDouble(d)
+  val bad = readInt()
+  showInt(bad)
+  val spaced = readInt()
+  showInt(spaced)
+  val underscored = readInt()
+  showInt(underscored)
+  val badDouble = readDouble()
+  showDouble(badDouble)
+  val intAsDouble = readDouble()
+  showDouble(intAsDouble)
+  val exp = readDouble()
+  showDouble(exp)
+  val empty = readLine()
+  print("[")
+  print(empty)
+  print("]")

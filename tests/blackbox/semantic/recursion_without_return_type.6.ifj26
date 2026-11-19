@@ -1,0 +1,11 @@
+import ifj26.*
+
+def f(n: Int) =
+  if n < 1 then
+    print("done")
+  else
+    val m = n - 1
+    f(m)
+
+@main def main(): Unit =
+  f(3)

@@ -1,0 +1,9 @@
+import ifj26.*
+
+@main def main(): Unit =
+  print("tab:\t|\n")
+  print("quote:\" backslash:\\ cr:\r|\n")
+  print("hash # and  two spaces\n")
+  print("// not a comment /* either */\n")
+  print("")
+  print("end\n")

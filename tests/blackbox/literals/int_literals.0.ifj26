@@ -1,0 +1,17 @@
+import ifj26.*
+
+def show(x: Int): Unit =
+  print(x)
+  print("\n")
+
+@main def main(): Unit =
+  val a = 0
+  show(a)
+  val b = 1_000_000
+  show(b)
+  val c = 1_2_3
+  show(c)
+  val d = -42
+  show(d)
+  val e = 10
+  show(e)

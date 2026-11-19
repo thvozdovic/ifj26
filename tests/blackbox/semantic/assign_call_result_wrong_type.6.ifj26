@@ -1,0 +1,8 @@
+import ifj26.*
+
+def name(): String = "n"
+
+@main def main(): Unit =
+  var x = 1
+  x = name()
+  print(x)

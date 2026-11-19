@@ -1,0 +1,11 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val m = """line1
+two "quoted" \n raw
+    indented # end"""
+  print(m)
+  print("|\n")
+  val e = """"""
+  print(e)
+  print("|\n")

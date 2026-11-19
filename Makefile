@@ -28,4 +28,4 @@ lint:
 	cppcheck --std=c11 --enable=warning,style,performance,portability --error-exitcode=1 --inline-suppr --quiet src/
 
 e2e: ifj26
-	./tests/e2e/run.sh
+	./tests/blackbox/run.sh

@@ -1,0 +1,4 @@
+import ifj25.*
+
+@main def main(): Unit =
+  print("x")

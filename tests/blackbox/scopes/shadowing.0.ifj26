@@ -1,0 +1,20 @@
+import ifj26.*
+
+@main def main(): Unit =
+  val x = 1
+  if x == 1 then
+    val x = "inner"
+    print(x)
+    print("\n")
+  else
+    ()
+  print(x)
+  print("\n")
+  var i = 0
+  while i < 2 do
+    val x = 2.5
+    print(x)
+    print("\n")
+    i = i + 1
+  print(x)
+  print("\n")

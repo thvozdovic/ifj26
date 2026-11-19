@@ -1,0 +1,8 @@
+import ifj26.*
+
+def never(): Unit =
+  val x = 1 + "a"
+  print(x)
+
+@main def main(): Unit =
+  print("x")

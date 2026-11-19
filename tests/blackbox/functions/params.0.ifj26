@@ -1,0 +1,33 @@
+import ifj26.*
+
+def modify(x: Int): Int =
+  var y = x
+  y = y + 100
+  y
+
+def sub(a: Int, b: Int): Int = a - b
+
+def mix(a: Int, b: String, c: Double): String =
+  val sa = toStr(a)
+  val sc = toStr(c)
+  val t = sa + b
+  t + sc
+
+@main def main(): Unit =
+  val a = 1
+  val b = modify(a)
+  print(a)
+  print(" ")
+  print(b)
+  print("\n")
+  val s = sub(10, 3)
+  print(s)
+  print("\n")
+  val m = mix(1, "-", 2.5)
+  print(m)
+  print("\n")
+  val sep = "+"
+  val n = 4
+  val m2 = mix(n, sep, n)
+  print(m2)
+  print("\n")

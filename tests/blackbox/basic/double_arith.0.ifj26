@@ -1,0 +1,25 @@
+import ifj26.*
+
+def show(x: Double): Unit =
+  print(x)
+  print("\n")
+
+@main def main(): Unit =
+  val a = 1.5
+  show(a)
+  val b = 1 + 0.5
+  show(b)
+  val c = 7.0 / 2
+  show(c)
+  val d = 7 / 2.0
+  show(d)
+  val e = 0.1
+  show(e)
+  val f = -2.0
+  show(f)
+  val g = 2.5 * 4
+  show(g)
+  val h = 0.0
+  show(h)
+  val i = 10 - 0.5 * 2
+  show(i)
