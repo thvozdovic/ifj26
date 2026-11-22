@@ -111,6 +111,8 @@ const char *token_name(TokenType type) {
     return "DOUBLE_LITERAL";
   case TOK_STRING_LIT:
     return "STRING_LITERAL";
+  case TOK_UNDERSCORE:
+    return "_";
   }
   return "!Missing token name!";
 }

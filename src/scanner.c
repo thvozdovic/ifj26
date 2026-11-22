@@ -365,8 +365,11 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_IDENT;
         break;
       }
+      // underscore alone
       unget_char(scanner, c);
-      FAIL(ERR_LEXICAL, "'_' is not a valid identifier");
+      dynstr_free(&dynstr);
+      emit(tok, TOK_UNDERSCORE);
+      break;
     }
     case ST_INT_LIT: {
       if (isdigit(c)) {

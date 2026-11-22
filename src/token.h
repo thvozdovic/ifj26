@@ -66,6 +66,7 @@ typedef enum {
   TOK_GE,     // >=
   TOK_NE,     // !=
   TOK_SEMI,   // ;
+  TOK_UNDERSCORE, // _
 
   TOK_ID, // identifier
   TOK_INT_LIT,
