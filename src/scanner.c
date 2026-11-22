@@ -357,7 +357,6 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         }
         return emit(tok, type);
       }
-      break;
     }
     case ST_IDENT_SEP_START: {
       if (isalnum(c) || c == '_') {
@@ -368,8 +367,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       // underscore alone
       unget_char(scanner, c);
       dynstr_free(&dynstr);
-      emit(tok, TOK_UNDERSCORE);
-      break;
+      return emit(tok, TOK_UNDERSCORE);
     }
     case ST_INT_LIT: {
       if (isdigit(c)) {
@@ -384,8 +382,6 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       } else if (c == '.') {
         APPEND(c);
         state = ST_DEC_START;
-      } else if (isalpha(c)) {
-        FAIL(ERR_LEXICAL, "invalid character in number literal");
       } else {
         unget_char(scanner, c);
         tok->intVal = parse_int(dynstr.data);
@@ -417,9 +413,6 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       if (c == 'D' || c == 'd') {
         state = ST_DOUBLE_SUFFIX;
         break;
-      }
-      if (isalpha(c)) { // invalid char
-        FAIL(ERR_LEXICAL, "invalid character in number literal");
       }
       dynstr_free(&dynstr);
       unget_char(scanner, c);
@@ -511,9 +504,6 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_DOUBLE_SUFFIX;
         break;
       }
-      if (isalpha(c)) {
-        FAIL(ERR_LEXICAL, "invalid character in number literal");
-      }
       unget_char(scanner, c);
       tok->dblVal = parse_double(dynstr.data);
       dynstr_free(&dynstr);
@@ -562,9 +552,6 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       if (c == 'd' || c == 'D') {
         state = ST_DOUBLE_SUFFIX;
         break;
-      }
-      if (isalpha(c)) {
-        FAIL(ERR_LEXICAL, "invalid character in number literal");
       }
       unget_char(scanner, c);
       tok->dblVal = parse_double(dynstr.data);
@@ -908,16 +895,18 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
     if (scanner->inContinuation) {
       scanner->inContinuation = false;
       if (tok->type != TOK_EOF && scanner->lineHasTab) {
-        error_report(ERR_LEXICAL, tok->line, "tab used for indentation");
+        error_report(ERR_SYNTAX, tok->line, "tab used for indentation");
+        token_free(tok);
+        return ERR_SYNTAX;
       }
       if (tok->type != TOK_EOF &&
           scanner->lineIndentation <=
               scanner->indentStack[scanner->indentTop]) {
         error_report(
-            ERR_LEXICAL, tok->line,
+            ERR_SYNTAX, tok->line,
             "line inside parentheses must be indented more than its statement");
         token_free(tok);
-        return ERR_LEXICAL;
+        return ERR_SYNTAX;
       }
       tok->afterNewline = true; // first token after a newline inside parens
     }
