@@ -115,6 +115,10 @@ const char *token_name(TokenType type) {
     return "_";
   case TOK_ARROW:
     return "=>";
+  case TOK_LARROW:
+    return "<-";
+  case TOK_KW_FOR:
+    return "for";
 }
   return "!Missing token name!";
 }

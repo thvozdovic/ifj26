@@ -37,6 +37,7 @@ typedef enum {
   TOK_KW_VAL,
   TOK_KW_VAR,
   TOK_KW_WHILE,
+  TOK_KW_FOR,
   /**
    * to treat keywords from extensions as actual keywords even though none are
    * implemented yet
@@ -68,6 +69,7 @@ typedef enum {
   TOK_SEMI,       // ;
   TOK_UNDERSCORE, // _
   TOK_ARROW,      // =>
+  TOK_LARROW,     // <-
 
   TOK_ID, // identifier
   TOK_INT_LIT,

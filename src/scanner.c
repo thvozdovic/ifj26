@@ -117,8 +117,7 @@ static const Keyword KEYWORDS[] = {
     {"Boolean", TOK_KW_RESERVED},
     {"case", TOK_KW_RESERVED},
     {"class", TOK_KW_RESERVED},
-    {"extension", TOK_KW_RESERVED},
-    {"for", TOK_KW_RESERVED},
+    {"for", TOK_KW_FOR},
     {"List", TOK_KW_RESERVED},
     {"match", TOK_KW_RESERVED},
     {"type", TOK_KW_RESERVED},
@@ -316,17 +315,19 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
     case ST_EQUAL: {
       if (c == '=')
         return emit(tok, TOK_EQ);
-      if(c == '>') {
+      if (c == '>') {
         return emit(tok, TOK_ARROW);
       }
       // is just an assignment
       unget_char(scanner, c);
-      return emit(tok, TOK_ASSIGN);
+        return emit(tok, TOK_ASSIGN);
     }
     case ST_LESS: {
       if (c == '=')
         // <=
         return emit(tok, TOK_LE);
+      if (c == '-')
+        return emit(tok, TOK_LARROW);
       unget_char(scanner, c);
       return emit(tok, TOK_LT);
     }
