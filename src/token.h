@@ -51,22 +51,23 @@ typedef enum {
   // only used for @main, but scanner can produce other @<idef> tokens as well
   TOK_AT_LABEL,
 
-  TOK_COLON,  // :
-  TOK_ASSIGN, // =
-  TOK_DOT,    // .
-  TOK_STAR,   // *
-  TOK_COMMA,  // ,
-  TOK_PLUS,   // +
-  TOK_MINUS,  // -
-  TOK_SLASH,  // /
-  TOK_LT,     // <
-  TOK_GT,     // >
-  TOK_EQ,     // ==
-  TOK_LE,     // <=
-  TOK_GE,     // >=
-  TOK_NE,     // !=
-  TOK_SEMI,   // ;
+  TOK_COLON,      // :
+  TOK_ASSIGN,     // =
+  TOK_DOT,        // .
+  TOK_STAR,       // *
+  TOK_COMMA,      // ,
+  TOK_PLUS,       // +
+  TOK_MINUS,      // -
+  TOK_SLASH,      // /
+  TOK_LT,         // <
+  TOK_GT,         // >
+  TOK_EQ,         // ==
+  TOK_LE,         // <=
+  TOK_GE,         // >=
+  TOK_NE,         // !=
+  TOK_SEMI,       // ;
   TOK_UNDERSCORE, // _
+  TOK_ARROW,      // =>
 
   TOK_ID, // identifier
   TOK_INT_LIT,

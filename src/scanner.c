@@ -316,6 +316,9 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
     case ST_EQUAL: {
       if (c == '=')
         return emit(tok, TOK_EQ);
+      if(c == '>') {
+        return emit(tok, TOK_ARROW);
+      }
       // is just an assignment
       unget_char(scanner, c);
       return emit(tok, TOK_ASSIGN);
