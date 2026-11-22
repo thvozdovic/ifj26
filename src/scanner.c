@@ -51,7 +51,9 @@ typedef enum {
   ST_ML_STRING,       // inside """..."""
   ST_ML_Q1,           // one " seen inside """
   ST_ML_Q2,           // two "
-  ST_ML_Q3,           // three or more "
+  ST_ML_Q3,           // three or more ",
+  ST_AND,
+  ST_OR,
 } ScannerState;
 
 void scanner_init(Scanner *scanner, FILE *input) {
@@ -114,13 +116,16 @@ static const Keyword KEYWORDS[] = {
     {"var", TOK_KW_VAR},
     {"while", TOK_KW_WHILE},
     // extensions
-    {"Boolean", TOK_KW_RESERVED},
+    {"Boolean", TOK_KW_BOOLEAN},
     {"case", TOK_KW_RESERVED},
     {"class", TOK_KW_RESERVED},
     {"for", TOK_KW_FOR},
     {"List", TOK_KW_RESERVED},
     {"match", TOK_KW_RESERVED},
     {"type", TOK_KW_RESERVED},
+    // booleans (even though they're not really keywords)
+    {"true", TOK_BOOL_LIT},
+    {"false", TOK_BOOL_LIT},
 };
 
 static TokenType keyword_or_ident(const char *word) {
@@ -273,6 +278,12 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         START_LEXEME();
         state = ST_STRING_FIRSTQ;
         break;
+      case '&':
+        state = ST_AND;
+        break;
+      case '|':
+        state = ST_OR;
+        break;
       default: {
         START_LEXEME();
         APPEND(c);
@@ -345,7 +356,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         return emit(tok, TOK_NE);
       }
       unget_char(scanner, c);
-      FAIL(ERR_LEXICAL, "unexpected '!', did you mean '!=' ?");
+      return emit(tok, TOK_NOT);
     }
     case ST_IDENT: {
       if (isalnum(c) || c == '_') {
@@ -358,6 +369,13 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
           tok->lexeme = dynstr.data;
         } else {
           dynstr_free(&dynstr);
+        }
+        if(type == TOK_BOOL_LIT) {
+          if(strcmp(tok->lexeme, "true") == 0) {
+            tok->boolVal = true;
+          } else {
+            tok->boolVal = false;
+          }
         }
         return emit(tok, type);
       }
@@ -836,6 +854,20 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       unget_char(scanner, c);
       tok->lexeme = dynstr.data;
       return emit(tok, TOK_STRING_LIT);
+    }
+    case ST_AND: {
+      if(c == '&') {
+        return emit(tok, TOK_AND);
+      }
+      error_report(ERR_LEXICAL, tok->line, "expected &&, got &");
+      return ERR_LEXICAL;
+    }
+    case ST_OR: {
+      if(c == '|') {
+        return emit(tok, TOK_OR);
+      }
+      error_report(ERR_LEXICAL, tok->line, "expected ||, got |");
+      return ERR_LEXICAL;
     }
     default:
       FAIL(ERR_INTERNAL, "scanner reached an unknown state");

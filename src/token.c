@@ -119,6 +119,16 @@ const char *token_name(TokenType type) {
     return "<-";
   case TOK_KW_FOR:
     return "for";
+  case TOK_KW_BOOLEAN:
+    return "Boolean";
+  case TOK_NOT:
+    return "'!'";
+  case TOK_BOOL_LIT:
+    return "BOOL_LITERAL (true/false)";
+  case TOK_AND:
+    return "&&";
+  case TOK_OR:
+    return "||";
 }
   return "!Missing token name!";
 }
