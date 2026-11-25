@@ -103,6 +103,9 @@ static DataType set_datatype_from_token(const TokenType t) {
     return TYPE_STRING;
   case TOK_KW_UNIT:
     return TYPE_UNIT;
+  case TOK_BOOL_LIT:
+  case TOK_KW_BOOLEAN:
+    return TYPE_BOOL;
   default:
     return TYPE_UNKNOWN;
   }
@@ -156,6 +159,8 @@ void node_add_value_token(Node *node, const Token *token) {
   case TOK_STRING_LIT:
     node->as.literal.value.s = str_copy(token->lexeme);
     break;
+  case TOK_BOOL_LIT:
+    node->as.literal.value.b = token->boolVal;
   default:
     break;
   }

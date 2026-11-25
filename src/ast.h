@@ -38,7 +38,10 @@ typedef enum {
   OP_EQ,
   OP_NE,
   OP_LE,
-  OP_GE
+  OP_GE,
+  OP_AND,
+  OP_OR,
+  OP_NOT
 } OpType;
 
 typedef struct Node {
@@ -79,6 +82,7 @@ typedef struct Node {
     // NODE_LITERAL
     struct {
       union {
+        bool b;
         long long i;
         double d;
         char *s;
