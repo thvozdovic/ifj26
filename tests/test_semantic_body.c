@@ -72,6 +72,8 @@ static Node *lit_string(void) {
 }
 static Node *lit_unit(void) { return new_node(NODE_LITERAL, TYPE_UNIT); }
 
+static Node *lit_bool(void) { return new_node(NODE_LITERAL, TYPE_BOOL); }
+
 /** `left op right` */
 static Node *bin(OpType op, Node *left, Node *right) {
   Node *n = new_node(NODE_BINARY, TYPE_UNKNOWN);
@@ -85,6 +87,13 @@ static Node *bin(OpType op, Node *left, Node *right) {
 static Node *neg(Node *expr) {
   Node *n = new_node(NODE_UNARY, TYPE_UNKNOWN);
   n->as.unary.op = OP_MINUS;
+  n->as.unary.expression = expr;
+  return n;
+}
+
+static Node *not_(Node *expr) {
+  Node *n = new_node(NODE_UNARY, TYPE_UNKNOWN);
+  n->as.unary.op = OP_NOT;
   n->as.unary.expression = expr;
   return n;
 }
@@ -189,6 +198,14 @@ static void expect(ErrorCode code) {
   cr_assert_eq(res, code, "expected error %d, got %d", code, res);
 }
 
+/** `object.name` */
+static Node *member(Node *object, const char *name) {
+  Node *n = new_node(NODE_MEMBER, TYPE_UNKNOWN);
+  n->as.member.object = object;
+  n->as.member.name = str_copy(name);
+  return n;
+}
+
 // ================================================================ val / var
 
 TestSuite(semantic_decl, .init = setup, .fini = teardown);
@@ -225,9 +242,11 @@ Test(semantic_decl, unit_value) {
   expect(ERR_OK);
 }
 
-Test(semantic_decl, bool_cannot_be_stored) {
-  main_with(block(VAL("b", bin(OP_LT, lit_int(), lit_int())), NULL));
-  expect(ERR_TYPE);
+Test(semantic_decl, bool_can_be_stored) {
+  Node *d = VAL("b", bin(OP_LT, lit_int(), lit_int()));
+  main_with(block(d, NULL));
+  expect(ERR_OK);
+  cr_assert_eq(d->dataType, TYPE_BOOL);
 }
 
 Test(semantic_decl, undefined_in_init) {
@@ -429,7 +448,7 @@ Test(semantic_expr, eq_of_bools) {
   // (1 < 2) == (3 < 4) is not allowed without BOOLTHEN
   expect_cond(bin(OP_EQ, bin(OP_LT, lit_int(), lit_int()),
                   bin(OP_LT, lit_int(), lit_int())),
-              ERR_TYPE);
+              ERR_OK);
 }
 
 // ================================================================ if / while
@@ -697,10 +716,11 @@ Test(semantic_body, inferred_unit) {
 }
 
 Test(semantic_body, inferred_bool) {
-  func("f", false, TYPE_UNKNOWN, NULL,
-       block(bin(OP_LT, lit_int(), lit_int()), NULL));
+  Node *f = func("f", false, TYPE_UNKNOWN, NULL,
+                 block(bin(OP_LT, lit_int(), lit_int()), NULL));
   empty_main();
-  expect(ERR_TYPE);
+  expect(ERR_OK);
+  cr_assert_eq(f->dataType, TYPE_BOOL);
 }
 
 Test(semantic_body, inferred_used_later) {
@@ -880,4 +900,123 @@ Test(semantic_params, shadowed_in_body) {
        block(VAL("a", lit_string()), id("a"), NULL));
   empty_main();
   expect(ERR_OK);
+}
+
+// ================================================================ BOOLTHEN
+
+TestSuite(semantic_boolthen, .init = setup, .fini = teardown);
+
+Test(semantic_boolthen, and_or) {
+  // val b = (1 < 2) && true || false
+  Node *e =
+      bin(OP_OR, bin(OP_AND, bin(OP_LT, lit_int(), lit_int()), lit_bool()),
+          lit_bool());
+  main_with(block(VAL("b", e), NULL));
+  expect(ERR_OK);
+  cr_assert_eq(e->dataType, TYPE_BOOL);
+}
+
+Test(semantic_boolthen, and_with_int) {
+  main_with(block(VAL("b", bin(OP_AND, lit_bool(), lit_int())), NULL));
+  expect(ERR_TYPE);
+}
+
+Test(semantic_boolthen, not_bool) {
+  Node *e = not_(lit_bool());
+  main_with(block(VAL("b", e), NULL));
+  expect(ERR_OK);
+  cr_assert_eq(e->dataType, TYPE_BOOL);
+}
+
+Test(semantic_boolthen, not_int) {
+  main_with(block(VAL("b", not_(lit_int())), NULL));
+  expect(ERR_TYPE);
+}
+
+Test(semantic_boolthen, minus_bool) {
+  main_with(block(VAL("b", neg(lit_bool())), NULL));
+  expect(ERR_TYPE);
+}
+
+Test(semantic_boolthen, bool_variable_as_condition) {
+  // val ok = true; if ok then () else ()
+  main_with(block(
+      VAL("ok", lit_bool()),
+      if_(id("ok"), block(lit_unit(), NULL), block(lit_unit(), NULL)), NULL));
+  expect(ERR_OK);
+}
+
+Test(semantic_boolthen, bool_to_int_variable) {
+  main_with(block(decl(false, "x", TYPE_INT, lit_bool()), NULL));
+  expect(ERR_TYPE);
+}
+
+Test(semantic_boolthen, if_without_else) {
+  main_with(block(if_(lit_bool(), block(lit_unit(), NULL), NULL), NULL));
+  expect(ERR_OK);
+}
+
+Test(semantic_boolthen, read_boolean) {
+  Node *c = call("readBoolean", NULL);
+  main_with(block(VAL("b", c), NULL));
+  expect(ERR_OK);
+  cr_assert_eq(c->dataType, TYPE_BOOL);
+}
+
+Test(semantic_boolthen, print_bool) {
+  main_with(block(call("print", lit_bool(), NULL), NULL));
+  expect(ERR_OK);
+}
+
+Test(semantic_boolthen, bool_param_and_return) {
+  // def neg(b: Bool): Bool = !b ; @main: val x = neg(true)
+  func("neg", false, TYPE_BOOL, param("b", TYPE_BOOL),
+       block(not_(id("b")), NULL));
+  main_with(block(VAL("x", call("neg", lit_bool(), NULL)), NULL));
+  expect(ERR_OK);
+}
+// ================================================================ VALMEM
+
+TestSuite(semantic_valmem, .init = setup, .fini = teardown);
+
+/** val r = expr; checks the result and the type */
+static void expect_member(Node *expr, ErrorCode code, DataType type) {
+  main_with(block(VAL("r", expr), NULL));
+  expect(code);
+  if (code == ERR_OK) {
+    cr_assert_eq(expr->dataType, type);
+  }
+}
+
+Test(semantic_valmem, to_string_int) {
+  expect_member(member(lit_int(), "toString"), ERR_OK, TYPE_STRING);
+}
+Test(semantic_valmem, to_string_bool) {
+  expect_member(member(lit_bool(), "toString"), ERR_OK, TYPE_STRING);
+}
+Test(semantic_valmem, to_int_double) {
+  expect_member(member(lit_double(), "toInt"), ERR_OK, TYPE_INT);
+}
+Test(semantic_valmem, to_int_on_int) {
+  expect_member(member(lit_int(), "toInt"), ERR_TYPE, TYPE_UNKNOWN);
+}
+Test(semantic_valmem, floor_double) {
+  expect_member(member(lit_double(), "floor"), ERR_OK, TYPE_DOUBLE);
+}
+Test(semantic_valmem, length_string) {
+  expect_member(member(lit_string(), "length"), ERR_OK, TYPE_INT);
+}
+Test(semantic_valmem, length_on_int) {
+  expect_member(member(lit_int(), "length"), ERR_TYPE, TYPE_UNKNOWN);
+}
+Test(semantic_valmem, chained) {
+  // 1.5.floor.toInt
+  expect_member(member(member(lit_double(), "floor"), "toInt"), ERR_OK,
+                TYPE_INT);
+}
+Test(semantic_valmem, unknown_member) {
+  expect_member(member(lit_string(), "size"), ERR_TYPE, TYPE_UNKNOWN);
+}
+Test(semantic_valmem, undefined_object) {
+  expect_member(member(id("nope"), "length"), ERR_UNDEFINED, TYPE_UNKNOWN);
 }
