@@ -1,0 +1,5 @@
+// AI: Claude Opus 5.5, prompt: "add the missing tests for the 2 extensions"
+import ifj26.*
+
+@main def main(): Unit =
+  print("1".toInt)

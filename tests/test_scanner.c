@@ -321,7 +321,23 @@ Test(doubles, suffix) {
 
 Test(doubles, no_fraction_digit) { expect_error("1.", ERR_LEXICAL); }
 Test(doubles, zero_no_fraction_digit) { expect_error("0.", ERR_LEXICAL); }
-Test(doubles, dot_then_exponent) { expect_error("1.e5", ERR_LEXICAL); }
+// VALMEM: a letter after "1." is a member access (like Scala), not a double
+Test(doubles, dot_then_exponent) {
+  EXPECT_TOKENS("1.e5", T(TOK_INT_LIT), T(TOK_DOT), ID("e5"), END);
+}
+Test(ints, member_access) {
+  EXPECT_TOKENS("5.toString.length", T(TOK_INT_LIT), T(TOK_DOT), ID("toString"),
+                T(TOK_DOT), ID("length"), END);
+}
+Test(ints, zero_member_access) {
+  EXPECT_TOKENS("0.toString", T(TOK_INT_LIT), T(TOK_DOT), ID("toString"), END);
+}
+Test(ints, leading_zero_member_access) {
+  expect_error("007.toString", ERR_LEXICAL);
+}
+Test(doubles, member_access) {
+  EXPECT_TOKENS("1.5.floor", T(TOK_DOUBLE_LIT), T(TOK_DOT), ID("floor"), END);
+}
 Test(doubles, empty_exponent) { expect_error("1e", ERR_LEXICAL); }
 Test(doubles, exponent_sign_only) { expect_error("1e+", ERR_LEXICAL); }
 Test(doubles, exponent_minus_only) { expect_error("1e-", ERR_LEXICAL); }

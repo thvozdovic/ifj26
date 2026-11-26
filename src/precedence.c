@@ -8,17 +8,20 @@
 #include "precedence.h"
 #include <stdlib.h>
 
-// symbol classes, DO NOT REORDER
+// symbol classes, DO NOT REORDER (they index the table)
 typedef enum {
-  C_UNARY, // unary plus/minus
+  C_UNARY, // unary plus/minus, ! (BOOLTHEN)
   C_MUL,   // * or /
   C_ADD,   // binary plus/minus
   C_REL,   // < <= > >=
   C_EQ,    // == !=
+  C_AND,   // && (BOOLTHEN)
+  C_OR,    // || (BOOLTHEN)
   C_LPAREN,
   C_RPAREN,
-  C_TERM, // identif or lit
-  C_END,  // unmatched or matching last closing bracket
+  C_TERM,   // identif or lit
+  C_MEMBER, // .name after a value (VALMEM), postfix
+  C_END,    // unmatched or matching last closing bracket
 } SymClass;
 
 // precedence table cells
@@ -34,17 +37,22 @@ typedef enum { P_SHIFT, P_REDUCE, P_EQUAL, P_ERR, P_OK } PrecAction;
 #define STACK_START_SIZE 4
 
 // row = top terminal on stack, column = input
-static const PrecAction table[9][9] = {
-    //       U  M  A  C  Q  (  )  t  $
-    /* U */ {S, R, R, R, R, S, R, S, R},
-    /* M */ {S, R, R, R, R, S, R, S, R},
-    /* A */ {S, S, R, R, R, S, R, S, R},
-    /* C */ {S, S, S, X, R, S, R, S, R},
-    /* Q */ {S, S, S, S, X, S, R, S, R},
-    /* ( */ {S, S, S, S, S, S, EQ, S, X},
-    /* ) */ {X, R, R, R, R, X, R, X, R},
-    /* t */ {X, R, R, R, R, X, R, X, R},
-    /* $ */ {S, S, S, S, S, S, X, S, OK},
+// & and | are left associative and below == (spec 5.2), ! shares the unary
+// row, . binds tighter than everything (-x.length is -(x.length))
+static const PrecAction table[12][12] = {
+    //       U  M  A  C  Q  &  |  (  )   t  .  $
+    /* U */ {S, R, R, R, R, R, R, S, R, S, S, R},
+    /* M */ {S, R, R, R, R, R, R, S, R, S, S, R},
+    /* A */ {S, S, R, R, R, R, R, S, R, S, S, R},
+    /* C */ {S, S, S, X, R, R, R, S, R, S, S, R},
+    /* Q */ {S, S, S, S, X, R, R, S, R, S, S, R},
+    /* & */ {S, S, S, S, S, R, R, S, R, S, S, R},
+    /* | */ {S, S, S, S, S, S, R, S, R, S, S, R},
+    /* ( */ {S, S, S, S, S, S, S, S, EQ, S, X, X},
+    /* ) */ {X, R, R, R, R, R, R, X, R, X, R, R},
+    /* t */ {X, R, R, R, R, R, R, X, R, X, R, R},
+    /* . */ {X, R, R, R, R, R, R, X, R, X, R, R},
+    /* $ */ {S, S, S, S, S, S, S, S, X, S, S, OK},
 };
 
 #undef S
@@ -151,10 +159,24 @@ static SymClass token_class(TokenType t, SymClass prevClass, int depth) {
   if (t == TOK_PLUS || t == TOK_MINUS) {
     // if prev token was a term (e.g. b in  a+b), then curr is binary
     // in "(a) - b", minus should be binary as well
-    if (prevClass == C_TERM || prevClass == C_RPAREN) {
+    if (prevClass == C_TERM || prevClass == C_RPAREN || prevClass == C_MEMBER) {
       return C_ADD;
     }
     return C_UNARY; // otherwise it's just unary
+  }
+  if (t == TOK_NOT) {
+    return C_UNARY;
+  }
+  if (t == TOK_AND) {
+    return C_AND;
+  }
+  if (t == TOK_OR) {
+    return C_OR;
+  }
+  // a dot only continues the expression right after a value
+  if (t == TOK_DOT &&
+      (prevClass == C_TERM || prevClass == C_RPAREN || prevClass == C_MEMBER)) {
+    return C_MEMBER;
   }
   if (t == TOK_STAR || t == TOK_SLASH) {
     return C_MUL;
@@ -177,7 +199,7 @@ static SymClass token_class(TokenType t, SymClass prevClass, int depth) {
     return C_RPAREN;
   }
   if (t == TOK_INT_LIT || t == TOK_DOUBLE_LIT || t == TOK_STRING_LIT ||
-      t == TOK_ID) {
+      t == TOK_BOOL_LIT || t == TOK_ID) {
     return C_TERM;
   }
   return C_END;
@@ -205,6 +227,10 @@ static OpType token_to_op(TokenType t) {
     return OP_EQ;
   case TOK_NE:
     return OP_NE;
+  case TOK_AND:
+    return OP_AND;
+  case TOK_OR:
+    return OP_OR;
   default: {
     assert(0 && "passed non-op to token_to_op()");
     return OP_DIV; // unreachable, to satisfy the compiler
@@ -213,7 +239,7 @@ static OpType token_to_op(TokenType t) {
 }
 
 // pops down to the mark, matches one of
-//   t | ( E ) | ( ) | U E | E op E
+//   t | ( E ) | ( ) | U E | E .name | E op E
 // pushes a single ITEM_EXPR with the built node, else ERR_SYNTAX or
 // ERR_INTERNAL
 static ErrorCode reduce(PrecStack *s) {
@@ -256,6 +282,8 @@ static ErrorCode reduce(PrecStack *s) {
       if (first.tok.type == TOK_MINUS) {
         // plus omitted to make codegen cleaner :)
         new_node = node_unary(OP_MINUS, second.node);
+      } else if (first.tok.type == TOK_NOT) {
+        new_node = node_unary(OP_NOT, second.node);
       } else {
         new_node = second.node;
       }
@@ -269,6 +297,12 @@ static ErrorCode reduce(PrecStack *s) {
         return ERR_INTERNAL;
       };
       new_node->dataType = TYPE_UNIT;
+      matched = true;
+    }
+    // member access, the pushed token is the name (shift dropped the dot)
+    if (first.kind == ITEM_EXPR && second.kind == ITEM_TERM &&
+        second.class == C_MEMBER) {
+      new_node = node_member(first.node, &second.tok);
       matched = true;
     }
     break;
@@ -288,7 +322,8 @@ static ErrorCode reduce(PrecStack *s) {
       // middle must be a bin op
       if (second.kind == ITEM_TERM) {
         SymClass c = second.class;
-        if (c == C_MUL || c == C_ADD || c == C_REL || c == C_EQ) {
+        if (c == C_MUL || c == C_ADD || c == C_REL || c == C_EQ || c == C_AND ||
+            c == C_OR) {
           new_node =
               node_binary(token_to_op(second.tok.type), first.node, third.node);
           matched = true;
@@ -366,6 +401,14 @@ static ErrorCode shift(Parser *p, PrecStack *s, SymClass cls,
   Token tok;
   token_init(&tok);
   ErrorCode err = parser_take(p, &tok);
+  // VALMEM: the dot must be followed by the member name, which becomes the
+  // pushed token (the dot itself carries nothing)
+  if (err == ERR_OK && cls == C_MEMBER) {
+    token_free(&tok);
+    if (p->cur.type != TOK_ID)
+      return parser_syntax_error(p, "expected a member name after '.'");
+    err = parser_take(p, &tok);
+  }
   ErrorCode pushErr =
       stack_push(s, (StackItem){.kind = ITEM_TERM, .class = cls, .tok = tok});
   if (pushErr != ERR_OK) {

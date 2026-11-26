@@ -75,6 +75,7 @@ void scanner_init(Scanner *scanner, FILE *input) {
   scanner->inContinuation = false;
   scanner->lineIndentation = 0;
   scanner->parenDepth = 0;
+  scanner->pendingDot = false;
 
   token_init(&scanner->held);
 }
@@ -195,6 +196,13 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
   // whether to count whitespace
   bool counting = scanner->atLineStart || scanner->inContinuation;
   token_init(tok);
+
+  // the DOT owed after an INT in "5.toString" (see ST_DEC_START)
+  if (scanner->pendingDot) {
+    scanner->pendingDot = false;
+    tok->line = scanner->line;
+    return emit(tok, TOK_DOT);
+  }
 
   while (true) {
     int c = get_char(scanner);
@@ -500,6 +508,17 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         APPEND(c);
         state = ST_DEC;
         break;
+      }
+      // VALMEM: "5.toString" is INT DOT ID, not a broken double
+      if (isalpha(c)) {
+        // lexeme is "<digits>.", "007." is still an int with a leading zero
+        if (dynstr.data[0] == '0' && dynstr.data[1] != '.')
+          FAIL(ERR_LEXICAL, "integer cannot start with '0'");
+        unget_char(scanner, c);
+        tok->intVal = parse_int(dynstr.data); // strtoll stops at the dot
+        dynstr_free(&dynstr);
+        scanner->pendingDot = true;
+        return emit(tok, TOK_INT_LIT);
       }
       FAIL(ERR_LEXICAL, "expected a digit after '.'");
     }
