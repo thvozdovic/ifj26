@@ -25,7 +25,8 @@ typedef enum {
   NODE_UNARY,
   NODE_BLOCK,
   NODE_CALL,
-  NODE_RETURN
+  NODE_RETURN,
+  NODE_MEMBER,
 } NodeKind;
 
 typedef enum {
@@ -41,7 +42,7 @@ typedef enum {
   OP_GE,
   OP_AND,
   OP_OR,
-  OP_NOT
+  OP_NOT,
 } OpType;
 
 typedef struct Node {
@@ -139,6 +140,12 @@ typedef struct Node {
     struct {
       struct Node *value;
     } returnStatement;
+
+    // NODE_MEMBER (VALMEM): object.name
+    struct {
+      struct Node *object;
+      char *name;
+    } member;
   } as;
 } Node;
 
@@ -186,5 +193,7 @@ Node *node_block(void);
 Node *node_funccall(const Token *funcId, Node *args);
 
 Node *node_return(Node *value);
+
+Node *node_member(Node *object, const Token *name);
 
 #endif

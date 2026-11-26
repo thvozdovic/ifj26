@@ -82,6 +82,11 @@ void node_free(Node *node) {
   case NODE_RETURN:
     node_free(node->as.returnStatement.value);
     break;
+  case NODE_MEMBER:
+    node_free(node->as.member.object);
+    if (node->as.member.name != NULL)
+      free(node->as.member.name);
+    break;
   default:
     break;
   }
@@ -118,6 +123,8 @@ void node_add_name_token(Node *node, const Token *token) {
   case NODE_IDENT:
     node->as.ident.name = str_copy(token->lexeme);
     break;
+  case NODE_MEMBER:
+    node->as.member.name = str_copy(token->lexeme);
   default:
     break;
   }
@@ -339,4 +346,14 @@ Node *node_return(Node *value) {
 
   returnNode->as.returnStatement.value = value;
   return returnNode;
+}
+
+Node *node_member(Node *object, const Token *name) {
+  Node *memberNode = node_new(NODE_MEMBER);
+  if (memberNode == NULL)
+    return NULL;
+
+  memberNode->as.member.object = object;
+  node_add_name_token(memberNode, name);
+  return memberNode;
 }
