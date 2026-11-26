@@ -78,11 +78,11 @@ static DataType tok_to_type(const TokenType t) {
   }
 }
 
-/* VAR_TYPE (Int | Double | String), or Unit if allowUnit is enabled (return
- * types only). Stores the keyword token type in *out. */
+/* VAR_TYPE (Int | Double | String | Boolean), or Unit if allowUnit is enabled
+ * (return types only). Stores the keyword token type in *out. */
 static ErrorCode parse_type(Parser *p, bool allowUnit, TokenType *out) {
   bool ok = p->cur.type == TOK_KW_INT || p->cur.type == TOK_KW_DOUBLE ||
-            p->cur.type == TOK_KW_STRING ||
+            p->cur.type == TOK_KW_STRING || p->cur.type == TOK_KW_BOOLEAN ||
             (allowUnit && p->cur.type == TOK_KW_UNIT);
   if (!ok) {
     return parser_syntax_error(p, "expected type");
@@ -143,8 +143,7 @@ static ErrorCode parse_block(Parser *p, Node **out) {
 
 // ---STATEMENTS---
 
-/* VAL_DECL / VAR_DECL ::= (token_VAL | token_VAR) ID() [ : VAR_TYPE ] =
- * EXPRESSION */
+/* VAL_DECL / VAR_DECL ::= (val | var) ID() [ : VAR_TYPE ] = EXPRESSION */
 static ErrorCode parse_decl(Parser *p, Node **out) {
   bool isMutable = (p->cur.type == TOK_KW_VAR);
   Token id;
@@ -255,11 +254,23 @@ static ErrorCode parse_if(Parser *p, Node **out) {
   if (err == ERR_OK)
     err = parse_block(p, &thenB);
 
-  if (err == ERR_OK)
-    err = parser_expect(p, TOK_KW_ELSE);
-
-  if (err == ERR_OK)
-    err = parse_block(p, &elseB);
+  if (err == ERR_OK && p->cur.type == TOK_KW_ELSE) {
+    err = parser_advance(p);
+    if (err == ERR_OK && p->cur.type == TOK_KW_IF) {
+      Node *nested = NULL;
+      err = parse_if(p, &nested); // nested if also takes another else
+      if (err == ERR_OK) {
+        elseB = node_block();
+        if (elseB)
+          node_add_to_block(elseB, nested);
+        else {
+          node_free(nested);
+          err = ERR_INTERNAL;
+        }
+      }
+    } else if (err == ERR_OK)
+      err = parse_block(p, &elseB); // only else
+  }
 
   if (err == ERR_OK) {
     Node *ifNode = node_if(cond, thenB, elseB);
