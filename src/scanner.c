@@ -51,7 +51,9 @@ typedef enum {
   ST_ML_STRING,       // inside """..."""
   ST_ML_Q1,           // one " seen inside """
   ST_ML_Q2,           // two "
-  ST_ML_Q3,           // three or more "
+  ST_ML_Q3,           // three or more ",
+  ST_AND,
+  ST_OR,
 } ScannerState;
 
 void scanner_init(Scanner *scanner, FILE *input) {
@@ -114,14 +116,16 @@ static const Keyword KEYWORDS[] = {
     {"var", TOK_KW_VAR},
     {"while", TOK_KW_WHILE},
     // extensions
-    {"Boolean", TOK_KW_RESERVED},
+    {"Boolean", TOK_KW_BOOLEAN},
     {"case", TOK_KW_RESERVED},
     {"class", TOK_KW_RESERVED},
-    {"extension", TOK_KW_RESERVED},
-    {"for", TOK_KW_RESERVED},
+    {"for", TOK_KW_FOR},
     {"List", TOK_KW_RESERVED},
     {"match", TOK_KW_RESERVED},
     {"type", TOK_KW_RESERVED},
+    // booleans (even though they're not really keywords)
+    {"true", TOK_BOOL_LIT},
+    {"false", TOK_BOOL_LIT},
 };
 
 static TokenType keyword_or_ident(const char *word) {
@@ -274,6 +278,12 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         START_LEXEME();
         state = ST_STRING_FIRSTQ;
         break;
+      case '&':
+        state = ST_AND;
+        break;
+      case '|':
+        state = ST_OR;
+        break;
       default: {
         START_LEXEME();
         APPEND(c);
@@ -316,6 +326,9 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
     case ST_EQUAL: {
       if (c == '=')
         return emit(tok, TOK_EQ);
+      if (c == '>') {
+        return emit(tok, TOK_ARROW);
+      }
       // is just an assignment
       unget_char(scanner, c);
       return emit(tok, TOK_ASSIGN);
@@ -324,6 +337,8 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       if (c == '=')
         // <=
         return emit(tok, TOK_LE);
+      if (c == '-')
+        return emit(tok, TOK_LARROW);
       unget_char(scanner, c);
       return emit(tok, TOK_LT);
     }
@@ -341,7 +356,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         return emit(tok, TOK_NE);
       }
       unget_char(scanner, c);
-      FAIL(ERR_LEXICAL, "unexpected '!', did you mean '!=' ?");
+      return emit(tok, TOK_NOT);
     }
     case ST_IDENT: {
       if (isalnum(c) || c == '_') {
@@ -350,14 +365,15 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       } else {
         unget_char(scanner, c);
         TokenType type = keyword_or_ident(dynstr.data);
-        if (type == TOK_ID) {
+        // read the value before the lexeme is freed
+        if (type == TOK_BOOL_LIT)
+          tok->boolVal = strcmp(dynstr.data, "true") == 0;
+        if (type == TOK_ID)
           tok->lexeme = dynstr.data;
-        } else {
+        else
           dynstr_free(&dynstr);
-        }
         return emit(tok, type);
       }
-      break;
     }
     case ST_IDENT_SEP_START: {
       if (isalnum(c) || c == '_') {
@@ -365,8 +381,10 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_IDENT;
         break;
       }
+      // underscore alone
       unget_char(scanner, c);
-      FAIL(ERR_LEXICAL, "'_' is not a valid identifier");
+      dynstr_free(&dynstr);
+      return emit(tok, TOK_UNDERSCORE);
     }
     case ST_INT_LIT: {
       if (isdigit(c)) {
@@ -381,8 +399,6 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       } else if (c == '.') {
         APPEND(c);
         state = ST_DEC_START;
-      } else if (isalpha(c)) {
-        FAIL(ERR_LEXICAL, "invalid character in number literal");
       } else {
         unget_char(scanner, c);
         tok->intVal = parse_int(dynstr.data);
@@ -414,9 +430,6 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       if (c == 'D' || c == 'd') {
         state = ST_DOUBLE_SUFFIX;
         break;
-      }
-      if (isalpha(c)) { // invalid char
-        FAIL(ERR_LEXICAL, "invalid character in number literal");
       }
       dynstr_free(&dynstr);
       unget_char(scanner, c);
@@ -508,9 +521,6 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
         state = ST_DOUBLE_SUFFIX;
         break;
       }
-      if (isalpha(c)) {
-        FAIL(ERR_LEXICAL, "invalid character in number literal");
-      }
       unget_char(scanner, c);
       tok->dblVal = parse_double(dynstr.data);
       dynstr_free(&dynstr);
@@ -559,9 +569,6 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       if (c == 'd' || c == 'D') {
         state = ST_DOUBLE_SUFFIX;
         break;
-      }
-      if (isalpha(c)) {
-        FAIL(ERR_LEXICAL, "invalid character in number literal");
       }
       unget_char(scanner, c);
       tok->dblVal = parse_double(dynstr.data);
@@ -843,6 +850,20 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       tok->lexeme = dynstr.data;
       return emit(tok, TOK_STRING_LIT);
     }
+    case ST_AND: {
+      if (c == '&') {
+        return emit(tok, TOK_AND);
+      }
+      error_report(ERR_LEXICAL, tok->line, "expected &&, got &");
+      return ERR_LEXICAL;
+    }
+    case ST_OR: {
+      if (c == '|') {
+        return emit(tok, TOK_OR);
+      }
+      error_report(ERR_LEXICAL, tok->line, "expected ||, got |");
+      return ERR_LEXICAL;
+    }
     default:
       FAIL(ERR_INTERNAL, "scanner reached an unknown state");
     }
@@ -905,16 +926,18 @@ ErrorCode scanner_next(Scanner *scanner, Token *tok) {
     if (scanner->inContinuation) {
       scanner->inContinuation = false;
       if (tok->type != TOK_EOF && scanner->lineHasTab) {
-        error_report(ERR_LEXICAL, tok->line, "tab used for indentation");
+        error_report(ERR_SYNTAX, tok->line, "tab used for indentation");
+        token_free(tok);
+        return ERR_SYNTAX;
       }
       if (tok->type != TOK_EOF &&
           scanner->lineIndentation <=
               scanner->indentStack[scanner->indentTop]) {
         error_report(
-            ERR_LEXICAL, tok->line,
+            ERR_SYNTAX, tok->line,
             "line inside parentheses must be indented more than its statement");
         token_free(tok);
-        return ERR_LEXICAL;
+        return ERR_SYNTAX;
       }
       tok->afterNewline = true; // first token after a newline inside parens
     }
