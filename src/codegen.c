@@ -52,6 +52,8 @@ static void gen_print(CodeGen *cg, const Node *call);
 static void gen_read_line(CodeGen *cg, const Node *call);
 static void gen_read_int(CodeGen *cg, const Node *call);
 static void gen_read_double(CodeGen *cg, const Node *call);
+static void gen_read_bool(CodeGen *cg, const Node *call);
+static void emit_to_str(CodeGen *cg, DataType type);
 static void gen_to_str(CodeGen *cg, const Node *call);
 static void gen_to_int(CodeGen *cg, const Node *call);
 static void gen_str_length(CodeGen *cg, const Node *call);
@@ -65,6 +67,7 @@ static void gen_chr(CodeGen *cg, const Node *call);
 static void get_defvars(CodeGen *cg, const Node *node);
 static void gen_literal(CodeGen *cg, const Node *literal);
 static void emit_operator(CodeGen *cg, const Node *binaryExpression);
+static bool short_circuit_bool(CodeGen *cg, const Node *expression);
 static void gen_expression(CodeGen *cg, const Node *expression);
 static const Node *find_function(const CodeGen *cg, const char *name);
 static void gen_call(CodeGen *cg, const Node *call);
@@ -210,6 +213,11 @@ static void gen_literal(CodeGen *cg, const Node *literal) {
   case TYPE_UNIT:
     cg_emit(cg, "PUSHS nil@nil");
     break;
+  case TYPE_BOOL: {
+    const char *bool_name = literal->as.literal.value.b ? "true" : "false";
+    cg_emit(cg, "PUSHS bool@%s", bool_name);
+    break;
+  }
   default:
     cg->err = ERR_INTERNAL;
     break;
@@ -287,6 +295,39 @@ static void emit_operator(CodeGen *cg, const Node *binaryExpression) {
 }
 
 /**
+ * @brief Generates AND and OR with short circuit evaluation.
+ *
+ * OP_AND skips the right operand if the left one is false,
+ * OP_OR if it is true
+ * The skip case pushes that check_bool as the result.
+ *
+ * @param cg         code generator
+ * @param expression NODE_BINARY
+ * @returns true if the expression was AND or OR and was generated,
+ *          false otherwise
+ */
+static bool short_circuit_bool(CodeGen *cg, const Node *expression) {
+  if (expression->as.binary.op != OP_AND && expression->as.binary.op != OP_OR) {
+    return false;
+  }
+  int n = cg->labelCount++;
+  const char *check_bool;
+  if (expression->as.binary.op == OP_AND) {
+    check_bool = "false";
+  } else {
+    check_bool = "true";
+  }
+  cg_emit(cg, "PUSHS bool@%s", check_bool);
+  cg_emit(cg, "JUMPIFNEQS $short$%i$right", n);
+  cg_emit(cg, "PUSHS bool@%s", check_bool);
+  cg_emit(cg, "JUMP $short$%i$end", n);
+  cg_emit(cg, "LABEL $short$%i$right", n);
+  gen_expression(cg, expression->as.binary.right);
+  cg_emit(cg, "LABEL $short$%i$end", n);
+  return true;
+}
+
+/**
  * @brief Generates an expression based on its kind, result ends up on top of
  * the stack.
  *
@@ -311,6 +352,11 @@ static void gen_expression(CodeGen *cg, const Node *expression) {
     if (left->dataType == TYPE_INT && right->dataType == TYPE_DOUBLE) {
       cg_emit(cg, "INT2FLOATS");
     }
+
+    if (short_circuit_bool(cg, expression)) {
+      break;
+    }
+
     gen_expression(cg, right);
     if (left->dataType == TYPE_DOUBLE && right->dataType == TYPE_INT) {
       cg_emit(cg, "INT2FLOATS");
@@ -335,10 +381,46 @@ static void gen_expression(CodeGen *cg, const Node *expression) {
       gen_expression(cg, expression->as.unary.expression);
       cg_emit(cg, "MULS");
     }
+    if (operator == OP_NOT) {
+      gen_expression(cg, expression->as.unary.expression);
+      cg_emit(cg, "NOTS");
+    }
     break;
   }
   case NODE_CALL:
     gen_call(cg, expression);
+    break;
+  case NODE_MEMBER:
+    gen_expression(cg, expression->as.member.object);
+    const char *name = expression->as.member.name;
+    if (strcmp(name, "toString") == 0) {
+      emit_to_str(cg, expression->as.member.object->dataType);
+    } else if (strcmp(name, "toInt") == 0) {
+      cg_emit(cg, "FLOAT2INTS");
+    } else if (strcmp(name, "length") == 0) {
+      cg_emit(cg, "POPS GF@%s", GLOBAL_HELPER1);
+      cg_emit(cg, "STRLEN GF@%s GF@%s", GLOBAL_HELPER2, GLOBAL_HELPER1);
+      cg_emit(cg, "PUSHS GF@%s", GLOBAL_HELPER2);
+      cg_emit(cg, "MOVE GF@%s nil@nil", GLOBAL_HELPER1);
+    } else if (strcmp(name, "floor") == 0) {
+      int n = cg->labelCount++;
+      cg_emit(cg, "POPS GF@%s", GLOBAL_HELPER1);
+      cg_emit(cg, "PUSHS GF@%s", GLOBAL_HELPER1);
+      cg_emit(cg, "FLOAT2INTS");
+      cg_emit(cg, "INT2FLOATS");
+      cg_emit(cg, "PUSHS GF@%s", GLOBAL_HELPER1);
+      cg_emit(cg, "PUSHS GF@%s", GLOBAL_HELPER1);
+      cg_emit(cg, "FLOAT2INTS");
+      cg_emit(cg, "INT2FLOATS");
+      cg_emit(cg, "LTS");
+      cg_emit(cg, "PUSHS bool@true");
+      cg_emit(cg, "JUMPIFNEQS $floor$%i$end", n);
+      cg_emit(cg, "PUSHS float@0x1p+0");
+      cg_emit(cg, "SUBS");
+      cg_emit(cg, "LABEL $floor$%i$end", n);
+    } else {
+      cg->err = ERR_INTERNAL;
+    }
     break;
   default:
     cg->err = ERR_INTERNAL;
@@ -410,17 +492,34 @@ static void gen_read_double(CodeGen *cg, const Node *call) {
 }
 
 /**
- * @brief toStr(x), converts the value to a string.
- *
- * Unit becomes "()". String is unchanged.
+ * @brief readBoolean(), reads a boolean and pushes it, false when reading
+ * fails.
  *
  * @param cg   code generator
- * @param call NODE_CALL
+ * @param call unused NODE_CALL
  */
-static void gen_to_str(CodeGen *cg, const Node *call) {
-  const Node *argument = call->as.funcCall.args;
-  gen_expression(cg, argument);
-  switch (argument->dataType) {
+static void gen_read_bool(CodeGen *cg, const Node *call) {
+  (void)call;
+  cg->labelCount++;
+  cg_emit(cg, "READ GF@%s bool", GLOBAL_HELPER1);
+  cg_emit(cg, "JUMPIFNEQ $readBool$%i$end GF@%s nil@nil", cg->labelCount,
+          GLOBAL_HELPER1);
+  cg_emit(cg, "MOVE GF@%s bool@false", GLOBAL_HELPER1);
+  cg_emit(cg, "LABEL $readBool$%i$end", cg->labelCount);
+  cg_emit(cg, "PUSHS GF@%s", GLOBAL_HELPER1);
+}
+
+/**
+ * @brief Converts the value on top of the stack to a string.
+ *
+ * The value has to be on the stack and the string overwrites it
+ * Unit becomes "()"
+ *
+ * @param cg   code generator
+ * @param type data type of the value on the stack
+ */
+static void emit_to_str(CodeGen *cg, DataType type) {
+  switch (type) {
   case TYPE_INT:
     cg_emit(cg, "INT2STRS");
     break;
@@ -431,10 +530,34 @@ static void gen_to_str(CodeGen *cg, const Node *call) {
     cg_emit(cg, "POPS GF@%s", GLOBAL_HELPER1);
     cg_emit(cg, "PUSHS string@()");
     break;
+  case TYPE_BOOL: {
+    int n = cg->labelCount++;
+    cg_emit(cg, "PUSHS bool@true");
+    cg_emit(cg, "JUMPIFNEQS $emit$%i$falsebranch", n);
+    cg_emit(cg, "PUSHS string@true");
+    cg_emit(cg, "JUMP $emit$%i$end", n);
+    cg_emit(cg, "LABEL $emit$%i$falsebranch", n);
+    cg_emit(cg, "PUSHS string@false");
+    cg_emit(cg, "LABEL $emit$%i$end", n);
+    break;
+  }
   case TYPE_STRING:
   default:
     break;
   }
+}
+
+/**
+ * @brief toStr(x), generates the argument and converts it to a string.
+ *
+ * @param cg   code generator
+ * @param call NODE_CALL
+ *
+ */
+static void gen_to_str(CodeGen *cg, const Node *call) {
+  const Node *argument = call->as.funcCall.args;
+  gen_expression(cg, argument);
+  emit_to_str(cg, argument->dataType);
 }
 
 /**
@@ -527,7 +650,8 @@ static void emit_sub_str(CodeGen *cg) {
   cg_emit(cg, "JUMPIFEQ $$subStr$err LF@tmp bool@true"); // end < 0 -> err
 
   cg_emit(cg, "LT LF@tmp LF@length LF@end");
-  cg_emit(cg, "JUMPIFEQ $$subStr$err LF@tmp bool@true"); // length < end -> err
+  cg_emit(cg,
+          "JUMPIFEQ $$subStr$err LF@tmp bool@true"); // length < end -> err
 
   cg_emit(cg, "LT LF@tmp LF@start LF@length");
   cg_emit(cg,
@@ -624,6 +748,7 @@ static const BuiltIn builtIns[] = {
     {"readLine", gen_read_line},
     {"readInt", gen_read_int},
     {"readDouble", gen_read_double},
+    {"readBoolean", gen_read_bool},
     {"toStr", gen_to_str},
     {"toInt", gen_to_int},
     {"strLength", gen_str_length},
@@ -798,6 +923,7 @@ static bool leaves_value(const Node *node) {
   case NODE_IDENT:
   case NODE_BINARY:
   case NODE_UNARY:
+  case NODE_MEMBER:
     return true;
   default:
     return false;
@@ -908,6 +1034,7 @@ static void gen_statement(CodeGen *cg, const Node *statement) {
   case NODE_UNARY:
   case NODE_LITERAL:
   case NODE_IDENT:
+  case NODE_MEMBER:
     gen_expression(cg, statement);
     break;
   default:
