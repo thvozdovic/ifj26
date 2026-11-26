@@ -331,7 +331,7 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       }
       // is just an assignment
       unget_char(scanner, c);
-        return emit(tok, TOK_ASSIGN);
+      return emit(tok, TOK_ASSIGN);
     }
     case ST_LESS: {
       if (c == '=')
@@ -365,18 +365,13 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       } else {
         unget_char(scanner, c);
         TokenType type = keyword_or_ident(dynstr.data);
-        if (type == TOK_ID) {
+        // read the value before the lexeme is freed
+        if (type == TOK_BOOL_LIT)
+          tok->boolVal = strcmp(dynstr.data, "true") == 0;
+        if (type == TOK_ID)
           tok->lexeme = dynstr.data;
-        } else {
+        else
           dynstr_free(&dynstr);
-        }
-        if(type == TOK_BOOL_LIT) {
-          if(strcmp(tok->lexeme, "true") == 0) {
-            tok->boolVal = true;
-          } else {
-            tok->boolVal = false;
-          }
-        }
         return emit(tok, type);
       }
     }
@@ -856,14 +851,14 @@ static ErrorCode scanner_raw(Scanner *scanner, Token *tok) {
       return emit(tok, TOK_STRING_LIT);
     }
     case ST_AND: {
-      if(c == '&') {
+      if (c == '&') {
         return emit(tok, TOK_AND);
       }
       error_report(ERR_LEXICAL, tok->line, "expected &&, got &");
       return ERR_LEXICAL;
     }
     case ST_OR: {
-      if(c == '|') {
+      if (c == '|') {
         return emit(tok, TOK_OR);
       }
       error_report(ERR_LEXICAL, tok->line, "expected ||, got |");

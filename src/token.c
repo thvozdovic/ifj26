@@ -129,6 +129,6 @@ const char *token_name(TokenType type) {
     return "&&";
   case TOK_OR:
     return "||";
-}
+  }
   return "!Missing token name!";
 }
