@@ -191,8 +191,8 @@ Test(scanner, keyword_prefix_is_identifier) {
 }
 
 Test(scanner, reserved_words) {
-  EXPECT_TOKENS("for match", T(TOK_KW_RESERVED), T(TOK_KW_RESERVED),
-                T(TOK_EOF));
+  EXPECT_TOKENS("for match type", T(TOK_KW_FOR), T(TOK_KW_RESERVED),
+                T(TOK_KW_RESERVED), T(TOK_EOF));
 }
 
 Test(scanner, two_lines) {
@@ -223,10 +223,15 @@ Test(scanner, line_numbers) {
   fclose(f);
 }
 
-Test(scanner, lone_underscore) { expect_error("val _ = a", ERR_LEXICAL); }
+Test(scanner, lone_underscore) {
+  EXPECT_TOKENS("val _ = a", T(TOK_KW_VAL), T(TOK_UNDERSCORE), T(TOK_ASSIGN),
+                ID("a"), END);
+}
 Test(scanner, unknown_char) { expect_error("a $ b", ERR_LEXICAL); }
 Test(scanner, unknown_brace) { expect_error("{", ERR_LEXICAL); }
-Test(scanner, lone_bang) { expect_error("a ! b", ERR_LEXICAL); }
+Test(scanner, lone_bang) {
+  EXPECT_TOKENS("a ! b", ID("a"), T(TOK_NOT), ID("b"), END);
+}
 
 // ---------------------------------------------------------------- @label
 
@@ -259,9 +264,13 @@ Test(ints, zero_with_underscore) { expect_error("0_0", ERR_LEXICAL); }
 Test(ints, zero_trailing_underscore) { expect_error("0_", ERR_LEXICAL); }
 Test(ints, trailing_underscore) { expect_error("1_", ERR_LEXICAL); }
 Test(ints, trailing_underscores) { expect_error("1__", ERR_LEXICAL); }
-Test(ints, hex) { expect_error("0x1F", ERR_LEXICAL); }
-Test(ints, long_suffix) { expect_error("10L", ERR_LEXICAL); }
-Test(ints, followed_by_letters) { expect_error("12abc", ERR_LEXICAL); }
+// a number followed by letters is split into two tokens, the parser then
+// rejects them (syntax error 2)
+Test(ints, hex) { EXPECT_TOKENS("0x1F", T(TOK_INT_LIT), ID("x1F"), END); }
+Test(ints, long_suffix) { EXPECT_TOKENS("10L", T(TOK_INT_LIT), ID("L"), END); }
+Test(ints, followed_by_letters) {
+  EXPECT_TOKENS("12abc", T(TOK_INT_LIT), ID("abc"), END);
+}
 
 Test(ints, in_context) {
   EXPECT_TOKENS("x = -5", ID("x"), T(TOK_ASSIGN), T(TOK_MINUS), T(TOK_INT_LIT),
@@ -327,8 +336,12 @@ Test(doubles, exponent_trailing_underscore) {
 }
 Test(doubles, double_suffix) { expect_error("1.5dd", ERR_LEXICAL); }
 Test(doubles, digit_after_suffix) { expect_error("1.5d0", ERR_LEXICAL); }
-Test(doubles, float_suffix) { expect_error("1.5f", ERR_LEXICAL); }
-Test(doubles, letter_after_exponent) { expect_error("1e5x", ERR_LEXICAL); }
+Test(doubles, float_suffix) {
+  EXPECT_TOKENS("1.5f", T(TOK_DOUBLE_LIT), ID("f"), END);
+}
+Test(doubles, letter_after_exponent) {
+  EXPECT_TOKENS("1e5x", T(TOK_DOUBLE_LIT), ID("x"), END);
+}
 
 Test(doubles, dot_vs_double) {
   EXPECT_TOKENS("x.y a.5", ID("x"), T(TOK_DOT), ID("y"), ID("a"),
@@ -628,11 +641,11 @@ Test(parens, stray_close_does_not_go_negative) {
   EXPECT_TOKENS("a)\nb", ID("a"), T(TOK_RPAREN), EOL, ID("b"), END);
 }
 Test(parens, continuation_not_indented_more) {
-  expect_error("a\n  g(x,\n  y)", ERR_LEXICAL); // y must be deeper than 2
+  expect_error("a\n  g(x,\n  y)", ERR_SYNTAX); // y must be deeper than 2
 }
 
 Test(parens, close_paren_not_indented_more) {
-  expect_error("f(\n  a,\n)", ERR_LEXICAL);
+  expect_error("f(\n  a,\n)", ERR_SYNTAX);
 }
 Test(parens, close_paren_indented_more) {
   EXPECT_TOKENS("f(\n  a,\n  )", ID("f"), T(TOK_LPAREN), ID("a"), T(TOK_COMMA),
@@ -794,4 +807,17 @@ Test(ml_strings, unterminated_two_quotes) {
 }
 Test(ml_strings, unterminated_open_only) {
   expect_error("\"\"\"", ERR_LEXICAL);
+}
+// AI: Claude Opus 5.5, prompt: "fix tests"
+Test(scanner, bool_literals) {
+  Token t = nth_token("true", 0);
+  cr_assert_eq(t.type, TOK_BOOL_LIT);
+  cr_assert(t.boolVal);
+  t = nth_token("false", 0);
+  cr_assert_eq(t.type, TOK_BOOL_LIT);
+  cr_assert_not(t.boolVal);
+}
+Test(scanner, bool_operators) {
+  EXPECT_TOKENS("!a && b || c", T(TOK_NOT), ID("a"), T(TOK_AND), ID("b"),
+                T(TOK_OR), ID("c"), END);
 }

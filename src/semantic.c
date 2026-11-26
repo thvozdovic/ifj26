@@ -174,8 +174,7 @@ static DataType binary_result(OpType op, DataType left, DataType right) {
   case OP_EQ:
   case OP_NE:
     // Bool and unknown types cannot be compared
-    if (left == TYPE_BOOL || left == TYPE_UNKNOWN || right == TYPE_BOOL ||
-        right == TYPE_UNKNOWN) {
+    if (left == TYPE_UNKNOWN || right == TYPE_UNKNOWN) {
       return TYPE_UNKNOWN;
     }
     // two numbers or same types -> Bool
@@ -186,7 +185,12 @@ static DataType binary_result(OpType op, DataType left, DataType right) {
       return TYPE_BOOL;
     }
     return TYPE_UNKNOWN;
-
+  case OP_AND:
+  case OP_OR:
+    if (left == TYPE_BOOL && right == TYPE_BOOL) {
+      return TYPE_BOOL;
+    }
+    return TYPE_UNKNOWN;
   default:
     return TYPE_UNKNOWN;
   }
@@ -508,7 +512,11 @@ static ErrorCode check_expr(Node *expr, SymTable *st) {
       return res;
     }
     DataType type = expr->as.unary.expression->dataType;
-    if (!is_numeric(type)) {
+    if (expr->as.unary.op == OP_NOT) {
+      if (type != TYPE_BOOL) {
+        return ERR_TYPE;
+      }
+    } else if (!is_numeric(type)) {
       return ERR_TYPE;
     }
     expr->dataType = type;
@@ -517,6 +525,26 @@ static ErrorCode check_expr(Node *expr, SymTable *st) {
   case NODE_CALL:
     return check_call(expr, st);
 
+  case NODE_MEMBER: {
+    ErrorCode res = check_expr(expr->as.member.object, st);
+    if (res != ERR_OK) {
+      return res;
+    }
+    DataType objType = expr->as.member.object->dataType;
+    const char *name = expr->as.member.name;
+    if (strcmp(name, "toString") == 0) {
+      expr->dataType = TYPE_STRING;
+    } else if (strcmp(name, "toInt") == 0 && objType == TYPE_DOUBLE) {
+      expr->dataType = TYPE_INT;
+    } else if (strcmp(name, "floor") == 0 && objType == TYPE_DOUBLE) {
+      expr->dataType = TYPE_DOUBLE;
+    } else if (strcmp(name, "length") == 0 && objType == TYPE_STRING) {
+      expr->dataType = TYPE_INT;
+    } else {
+      return ERR_TYPE;
+    }
+    return ERR_OK;
+  }
   default:
     return ERR_OK;
   }
@@ -541,7 +569,7 @@ static ErrorCode check_decl(Node *decl, SymTable *st) {
   if (varType == TYPE_UNKNOWN) {
     // no type -> take type of the value
     varType = init->dataType;
-    if (varType == TYPE_UNKNOWN || varType == TYPE_BOOL) {
+    if (varType == TYPE_UNKNOWN) {
       return ERR_TYPE;
     }
   } else {
@@ -698,7 +726,7 @@ static ErrorCode check_function(Node *func, SymTable *st) {
     }
   } else {
     // no return type -> take it from the body
-    if (resBody == TYPE_UNKNOWN || resBody == TYPE_BOOL) {
+    if (resBody == TYPE_UNKNOWN) {
       return ERR_TYPE;
     }
     if (currentFunc->isMain && resBody != TYPE_UNIT) {

@@ -82,6 +82,11 @@ void node_free(Node *node) {
   case NODE_RETURN:
     node_free(node->as.returnStatement.value);
     break;
+  case NODE_MEMBER:
+    node_free(node->as.member.object);
+    if (node->as.member.name != NULL)
+      free(node->as.member.name);
+    break;
   default:
     break;
   }
@@ -103,6 +108,9 @@ static DataType set_datatype_from_token(const TokenType t) {
     return TYPE_STRING;
   case TOK_KW_UNIT:
     return TYPE_UNIT;
+  case TOK_BOOL_LIT:
+  case TOK_KW_BOOLEAN:
+    return TYPE_BOOL;
   default:
     return TYPE_UNKNOWN;
   }
@@ -115,6 +123,8 @@ void node_add_name_token(Node *node, const Token *token) {
   case NODE_IDENT:
     node->as.ident.name = str_copy(token->lexeme);
     break;
+  case NODE_MEMBER:
+    node->as.member.name = str_copy(token->lexeme);
   default:
     break;
   }
@@ -156,6 +166,8 @@ void node_add_value_token(Node *node, const Token *token) {
   case TOK_STRING_LIT:
     node->as.literal.value.s = str_copy(token->lexeme);
     break;
+  case TOK_BOOL_LIT:
+    node->as.literal.value.b = token->boolVal;
   default:
     break;
   }
@@ -334,4 +346,14 @@ Node *node_return(Node *value) {
 
   returnNode->as.returnStatement.value = value;
   return returnNode;
+}
+
+Node *node_member(Node *object, const Token *name) {
+  Node *memberNode = node_new(NODE_MEMBER);
+  if (memberNode == NULL)
+    return NULL;
+
+  memberNode->as.member.object = object;
+  node_add_name_token(memberNode, name);
+  return memberNode;
 }

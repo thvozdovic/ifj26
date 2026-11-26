@@ -111,6 +111,24 @@ const char *token_name(TokenType type) {
     return "DOUBLE_LITERAL";
   case TOK_STRING_LIT:
     return "STRING_LITERAL";
+  case TOK_UNDERSCORE:
+    return "_";
+  case TOK_ARROW:
+    return "=>";
+  case TOK_LARROW:
+    return "<-";
+  case TOK_KW_FOR:
+    return "for";
+  case TOK_KW_BOOLEAN:
+    return "Boolean";
+  case TOK_NOT:
+    return "'!'";
+  case TOK_BOOL_LIT:
+    return "BOOL_LITERAL (true/false)";
+  case TOK_AND:
+    return "&&";
+  case TOK_OR:
+    return "||";
   }
   return "!Missing token name!";
 }

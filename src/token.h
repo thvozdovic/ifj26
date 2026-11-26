@@ -37,10 +37,10 @@ typedef enum {
   TOK_KW_VAL,
   TOK_KW_VAR,
   TOK_KW_WHILE,
+  TOK_KW_FOR,
+  TOK_KW_BOOLEAN,
   /**
-   * to treat keywords from extensions as actual keywords even though none are
-   * implemented yet
-   * `Boolean, case, class, extension, for, List, match, type`
+   * to treat keywords from extensions that aren't implemented as keywords
    */
   TOK_KW_RESERVED,
 
@@ -51,26 +51,33 @@ typedef enum {
   // only used for @main, but scanner can produce other @<idef> tokens as well
   TOK_AT_LABEL,
 
-  TOK_COLON,  // :
-  TOK_ASSIGN, // =
-  TOK_DOT,    // .
-  TOK_STAR,   // *
-  TOK_COMMA,  // ,
-  TOK_PLUS,   // +
-  TOK_MINUS,  // -
-  TOK_SLASH,  // /
-  TOK_LT,     // <
-  TOK_GT,     // >
-  TOK_EQ,     // ==
-  TOK_LE,     // <=
-  TOK_GE,     // >=
-  TOK_NE,     // !=
-  TOK_SEMI,   // ;
+  TOK_COLON,      // :
+  TOK_ASSIGN,     // =
+  TOK_DOT,        // .
+  TOK_STAR,       // *
+  TOK_COMMA,      // ,
+  TOK_PLUS,       // +
+  TOK_MINUS,      // -
+  TOK_SLASH,      // /
+  TOK_LT,         // <
+  TOK_GT,         // >
+  TOK_EQ,         // ==
+  TOK_LE,         // <=
+  TOK_GE,         // >=
+  TOK_NE,         // !=
+  TOK_SEMI,       // ;
+  TOK_UNDERSCORE, // _
+  TOK_ARROW,      // =>
+  TOK_LARROW,     // <-
+  TOK_NOT,        // !
+  TOK_AND,        // &&
+  TOK_OR,         // ||
 
   TOK_ID, // identifier
   TOK_INT_LIT,
   TOK_DOUBLE_LIT,
   TOK_STRING_LIT,
+  TOK_BOOL_LIT,
 
 } TokenType;
 
@@ -84,6 +91,7 @@ typedef struct {
   char *lexeme;   // TOK_ID, TOK_STRING_LIT; NULL otherwise
   int64_t intVal; // TOK_INT_LIT
   double dblVal;  // TOK_DOUBLE_LIT
+  bool boolVal;   // TOK_BOOL_LIT
   int line;       // for errors
 
   /*

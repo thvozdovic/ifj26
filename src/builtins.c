@@ -27,6 +27,7 @@ static const BuiltinFunc builtinFuncs[] = {
     {"subStr", 3, {TYPE_STRING, TYPE_INT, TYPE_INT}, TYPE_STRING},
     {"ord", 2, {TYPE_STRING, TYPE_INT}, TYPE_INT},
     {"chr", 1, {TYPE_INT}, TYPE_STRING},
+    {"readBoolean", 0, {0}, TYPE_BOOL},
 };
 
 ErrorCode builtins_register(SymTable *st) {
