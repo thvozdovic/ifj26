@@ -1,0 +1,7 @@
+// AI: Claude Opus 5.5, prompt: "add the missing tests for the 2 extensions"
+import ifj26.*
+
+@main def main(): Unit =
+  val a = 2
+  val b = 5
+  print(a < b && b <= 5 && a != b)

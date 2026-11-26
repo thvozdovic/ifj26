@@ -1,0 +1,10 @@
+// AI: Claude Opus 5.5, prompt: "add the missing tests for the 2 extensions"
+import ifj26.*
+
+@main def main(): Unit =
+  var b = 1 < 2
+  var i = 0
+  while b do
+    i = i + 1
+    b = i < 3
+  print(i)

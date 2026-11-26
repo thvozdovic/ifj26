@@ -35,6 +35,7 @@ typedef struct {
   int pendingDedents;
   int parenDepth;      // number of LPAREN currently open
   bool inContinuation; // newline inside parens seen, no real token since
+  bool pendingDot;     // "5.toString" -> INT was returned, DOT comes next
 
   // written by scanner_raw, read by scanner_next
   int lineIndentation; // count of spaces before the line's first non-blank char
