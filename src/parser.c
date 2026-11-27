@@ -570,7 +570,6 @@ ErrorCode parse_program(Parser *p, Node **out) {
 
   if (err != ERR_OK) {
     node_free(top);
-    parser_destroy(p);
     return err;
   }
   *out = top;

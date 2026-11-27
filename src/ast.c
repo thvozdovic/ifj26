@@ -323,7 +323,7 @@ Node *node_unary(const OpType op, Node *expression) {
   return unaryNode;
 }
 
-Node *node_block() { return node_new(NODE_BLOCK); }
+Node *node_block(void) { return node_new(NODE_BLOCK); }
 
 Node *node_funccall(const Token *funcId, Node *args) {
   Node *funcCallNode = node_new(NODE_CALL);
