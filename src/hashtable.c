@@ -43,25 +43,20 @@ HashTableReturn hash_table_init(HashTable *table, int capacity) {
   return HT_OK;
 }
 
-void hash_table_destroy(HashTable *table, FreeFunc freeValue) {
-  if (table == NULL) {
-    return;
-  }
-  for (int i = 0; i < table->capacity; i++) {
-    HashTableElement item = table->elementArray[i];
-    if (item.key != NULL) {
-      free(item.key);
-      if (freeValue != NULL) {
-        freeValue(item.value);
-      }
-    }
-  }
-  free(table->elementArray);
-  table->elementArray = NULL;
-  table->capacity = 0;
-  table->count = 0;
-}
-
+/**
+ * @brief Moves all items into a bigger array.
+ *
+ * Every item is inserted and hashed again, because the items position depends
+ * on the capacity. On failure the table is restored to its old array.
+ *
+ * @param table       table to resize
+ * @param newCapacity new capacity for the array, must be bigger than the item
+ * count
+ * @returns HT_OK on success
+ * HT_INVALID_ARGUMENT if @p table is NULL or @p newCapacity is not bigger
+ * than the item count
+ * HT_MEMORY_FAIL on allocation failure of the new array or a key copy
+ */
 static HashTableReturn hash_table_resize(HashTable *table, int newCapacity) {
   if ((table == NULL) || (newCapacity <= table->count)) {
     return HT_INVALID_ARGUMENT;
@@ -148,6 +143,25 @@ void *hash_table_find(HashTable *table, const char *key) {
     hashTablePos = (hashTablePos + 1) % table->capacity;
   }
   return NULL;
+}
+
+void hash_table_destroy(HashTable *table, FreeFunc freeValue) {
+  if (table == NULL) {
+    return;
+  }
+  for (int i = 0; i < table->capacity; i++) {
+    HashTableElement item = table->elementArray[i];
+    if (item.key != NULL) {
+      free(item.key);
+      if (freeValue != NULL) {
+        freeValue(item.value);
+      }
+    }
+  }
+  free(table->elementArray);
+  table->elementArray = NULL;
+  table->capacity = 0;
+  table->count = 0;
 }
 
 void hash_table_print(HashTable *table) {
